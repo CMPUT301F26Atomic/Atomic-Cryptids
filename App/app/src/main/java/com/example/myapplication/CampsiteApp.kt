@@ -165,5 +165,11 @@ fun CampsiteApp() {
                 user as CampsiteOwner
             )
         }
+        composable("inbox") {
+            Inbox(
+                navController,
+                user as Camper
+            )
+        }
     }
 }

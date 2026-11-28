@@ -356,4 +356,19 @@ class Camper(
                 onResult("Could not find lottery: " + error.message)
             }
     }
+
+    fun getMessages(onResult: (List<OwnerMessage>) -> Unit) {
+        FirebaseFirestore.getInstance().collection("messages").whereEqualTo("camperId", id)
+            .get()
+            .addOnSuccessListener { result ->
+                val messages = result.documents.map { doc ->
+                    OwnerMessage(
+                        id = doc.id,
+                        camperId = doc.getString("camperId") ?: "",
+                        message = doc.getString("message") ?: ""
+                    )
+                }
+                onResult(messages)
+            }
+    }
 }
