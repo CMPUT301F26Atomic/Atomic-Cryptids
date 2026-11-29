@@ -57,6 +57,8 @@ fun AdminScreen(
     var campsites by remember { mutableStateOf<List<Campsite>?>(null) }
     var profileToDelete by remember { mutableStateOf<Camper?>(null) }
     var campsiteToDelete by remember { mutableStateOf<Campsite?>(null) }
+    var owners by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var ownerToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
 
     Column(
@@ -87,7 +89,7 @@ fun AdminScreen(
         )
 
         Text(
-            text = "Manage camper profiles and campsite listings.",
+            text = "Manage camper profiles, campsite owners and campsite listings.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -176,6 +178,90 @@ fun AdminScreen(
                             TextButton(
                                 onClick = {
                                     profileToDelete = camper
+                                },
+                                enabled = !isDeleting
+                            ) {
+                                Text(
+                                    text = "Remove",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Campsite owners",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text(
+                    text = "Browse registered campsite owners.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                Button(
+                    onClick = {
+                        message = ""
+                        admin.getOwners(
+                            onResult = {
+                                owners = it
+                                message = "Found ${it.size} campsite owners"
+                            },
+                            onError = {
+                                message = it
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("viewOwners")
+                ) {
+                    Text("View campsite owners")
+                }
+
+                owners?.forEach { owner ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onBackground
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = owner.second.ifBlank { "Owner ${owner.first.take(8)}" },
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    ownerToDelete = owner
                                 },
                                 enabled = !isDeleting
                             ) {
@@ -336,6 +422,61 @@ fun AdminScreen(
                 TextButton(
                     enabled = !isDeleting,
                     onClick = { profileToDelete = null }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    ownerToDelete?.let { owner ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDeleting) ownerToDelete = null
+            },
+            title = {
+                Text("Remove campsite owner?")
+            },
+            text = {
+                Text(
+                    "Are you sure you want to remove ${
+                        owner.second.ifBlank { "this owner" }
+                    }? All of their campsites will also be removed."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = {
+                        isDeleting = true
+
+                        admin.removeOwner(
+                            ownerId = owner.first,
+                            onSuccess = {
+                                owners = owners?.filter { it.first != owner.first }
+                                campsites = campsites?.filter { it.getOwner() != owner.first }
+                                ownerToDelete = null
+                                isDeleting = false
+                                message = "Owner and their campsites removed"
+                            },
+                            onError = {
+                                message = it
+                                ownerToDelete = null
+                                isDeleting = false
+                            }
+                        )
+                    }
+                ) {
+                    Text(
+                        "Remove",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = { ownerToDelete = null }
                 ) {
                     Text("Cancel")
                 }
