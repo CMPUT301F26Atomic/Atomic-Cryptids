@@ -154,6 +154,13 @@ fun CamperScreen(
             ) {
                 Text("My reservations")
             }
+
+            OutlinedButton(
+                onClick = { navController.navigate("notifications") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Notifications")
+            }
         }
 
         Card(
