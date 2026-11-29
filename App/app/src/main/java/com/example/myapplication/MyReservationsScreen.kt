@@ -43,7 +43,10 @@ import com.google.firebase.auth.FirebaseAuth
 //US 01.07.02 Confirmation of cancellation
 
 @Composable
-fun MyReservationsScreen(navController: NavController) {
+fun MyReservationsScreen(
+    navController: NavController,
+    onMessageOwner: (Reservation) -> Unit
+) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
     var reservations by remember { mutableStateOf<List<Reservation>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -184,6 +187,13 @@ fun MyReservationsScreen(navController: NavController) {
                                 formatUtcDate(reservation.endDateMillis),
                         style = MaterialTheme.typography.bodyMedium
                     )
+
+                    OutlinedButton(
+                        onClick = { onMessageOwner(reservation) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Message owner")
+                    }
 
                     OutlinedButton(
                         onClick = { pendingCancel = reservation },

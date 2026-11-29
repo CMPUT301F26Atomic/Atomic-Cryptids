@@ -332,15 +332,6 @@ class Camper(
             }
     }
 
-    /**
-     * Submits a camper's rating and written review for a campsite
-     * to Firestore.
-     *
-     * @param campsite The campsite being reviewed.
-     * @param rating The selected rating between 1 and 5.
-     * @param reviewText The written review of the campsite.
-     * @param onResult Callback that receives a success or error message.
-     */
     fun submitReview(
         campsite: Campsite,
         rating: Int,
