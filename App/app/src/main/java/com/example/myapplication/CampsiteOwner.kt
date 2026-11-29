@@ -212,4 +212,52 @@ class CampsiteOwner(
                 onError("Could not find lottery: " + error.message)
             }
     }
+
+    fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
+
+        val db = FirebaseFirestore.getInstance()
+        db.collection("lotteries")
+            .whereArrayContains("campsiteIds", campsite.id)
+            .get()
+            .addOnSuccessListener { result ->
+                if (result.isEmpty) {
+                    onError("This campsite has no lottery")
+                    return@addOnSuccessListener
+                }
+
+                val lottery = result.documents[0]
+                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
+                onResult(entrants.map { it.toString() })
+            }
+            .addOnFailureListener { error ->
+                onError("Could not find lottery: " + error.message)
+            }
+    }
+
+    /**
+     * Sends a custom notification to everyone in a list (lottery entrants or waiting list)
+     *
+     * @param receivers uids of the people who get the notification
+     * @param type "entrants" or "waitlist" for noti logs
+     * @param message the text the owner wants to send
+     * @param onResult called with a message saying if it worked
+     */
+    fun sendNotification(receivers: List<String>, type: String, message: String, onResult: (String) -> Unit) {
+
+        if (message.isBlank()) {
+            onResult("Please write a message first")
+            return
+        }
+
+        if (receivers.isEmpty()) {
+            onResult("There is no one to send it to")
+            return
+        }
+
+        for (camperUid in receivers) {
+            Notification.send(camperUid, uid, type, message)
+        }
+
+        onResult("Notification sent to everyone in the list.")
+    }
 }

@@ -29,6 +29,7 @@ fun OwnerCampsiteDetailsScreen(
     campsite: Campsite,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onLotteryEntrants: () -> Unit,
     onWaitList: () -> Unit
 ) {
     var bookedReservations by remember { mutableStateOf<List<Reservation>>(emptyList()) }
@@ -72,22 +73,34 @@ fun OwnerCampsiteDetailsScreen(
             )
         }
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = onEdit,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Edit Campsite")
             }
 
-            OutlinedButton(
-                onClick = onWaitList,
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Waiting List")
+                OutlinedButton(
+                    onClick = onLotteryEntrants,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Lottery Entrants")
+                }
+
+                OutlinedButton(
+                    onClick = onWaitList,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Waiting List")
+                }
             }
         }
 

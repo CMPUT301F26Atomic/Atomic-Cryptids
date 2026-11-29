@@ -101,9 +101,9 @@ object LotteryDraw {
                         getCampsiteNames(campsiteIds) { campsiteNames ->
                             for (uid in lotteryPool) {
                                 if (uid in lotteryWinners) {
-                                    Notification.send(uid, "win", "You won the lottery for $campsiteNames! You can now reserve your campsite.")
+                                    Notification.send(uid, "system", "win", "You won the lottery for $campsiteNames! You can now reserve your campsite.")
                                 } else {
-                                    Notification.send(uid, "lose", "You were not selected in the lottery for $campsiteNames.")
+                                    Notification.send(uid, "system", "lose", "You were not selected in the lottery for $campsiteNames.")
                                 }
                             }
                         }

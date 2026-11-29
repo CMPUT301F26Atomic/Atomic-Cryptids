@@ -24,14 +24,16 @@ object Notification {
      * Saves one notification for one camper.
      *
      * @param uid the uid of the camper who gets the notification
-     * @param type "win" or "lose"
+     * @param senderId the uid of who sent it ("system" if the app sent it)
+     * @param type type "win", "lose", "entrants" or "waitlist"
      * @param message the text the camper will see
      */
-    fun send(uid: String, type: String, message: String) {
+    fun send(uid: String, senderId: String, type: String, message: String) {
         val db = FirebaseFirestore.getInstance()
 
         val notificationData = hashMapOf(
             "uid" to uid,
+            "senderId" to senderId,
             "type" to type,
             "message" to message,
             "sentAt" to System.currentTimeMillis()
