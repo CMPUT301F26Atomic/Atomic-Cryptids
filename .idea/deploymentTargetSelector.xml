@@ -6,13 +6,10 @@
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
       </SelectionState>
-<<<<<<< HEAD
-=======
       <SelectionState runConfigName="main">
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
       </SelectionState>
->>>>>>> main
     </selectionStates>
   </component>
 </project>
