@@ -42,13 +42,15 @@ import org.w3c.dom.Text
 //US 02.07.03 View list of cancelled reservations as campsite owner
 
 @Composable
-fun OwnerReservationsScreen(navController: NavController, owner: CampsiteOwner) {
+fun OwnerReservationsScreen(
+    navController: NavController,
+    owner: CampsiteOwner,
+    onMessageCamper: (Reservation) -> Unit
+) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
     var items by remember { mutableStateOf<List<Pair<Campsite, List<Reservation>>>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var messageOpen by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Active") }
 
     LaunchedEffect(Unit) {
@@ -193,6 +195,23 @@ fun OwnerReservationsScreen(navController: NavController, owner: CampsiteOwner) 
                     }
 
                     shown.forEach {
+                        var camperUsername by remember(it.userId) {
+                            mutableStateOf("Loading...")
+                        }
+
+                        LaunchedEffect(it.userId) {
+                            FirebaseFirestore.getInstance()
+                                .collection("users")
+                                .document(it.userId)
+                                .get()
+                                .addOnSuccessListener { document ->
+                                    camperUsername =
+                                        document.getString("username") ?: "Unknown camper"
+                                }
+                                .addOnFailureListener {
+                                    camperUsername = "Unknown camper"
+                                }
+                        }
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
@@ -214,37 +233,20 @@ fun OwnerReservationsScreen(navController: NavController, owner: CampsiteOwner) 
 
                                 Text(
                                     text = if (it.status == Reservation.Status.CANCELLED)
-                                        "Cancelled by camper: ${it.userId.take(8)}"
-                                    else "Camper: ${it.userId.take(8)}",
+                                        "Cancelled by camper: $camperUsername"
+                                    else "Camper: $camperUsername",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
 
-                                if (!messageOpen) {
+                                if (
+                                    it.status == Reservation.Status.ACTIVE &&
+                                    it.endDateMillis > System.currentTimeMillis()
+                                ) {
                                     Button(
-                                        onClick = {
-                                            messageOpen = true
-                                        }
+                                        onClick = { onMessageCamper(it) },
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text("Message camper")
-                                    }
-                                }
-                                else {
-                                    OutlinedTextField(
-                                        value = message,
-                                        onValueChange = { input ->
-                                            message = input
-                                        },
-                                        label = { Text("Message") }
-                                    )
-
-                                    Button(
-                                        onClick = {
-                                            owner.sendMessage(it.userId, message)
-                                            message = ""
-                                            messageOpen = false
-                                        }
-                                    ) {
-                                        Text("Send")
                                     }
                                 }
                             }

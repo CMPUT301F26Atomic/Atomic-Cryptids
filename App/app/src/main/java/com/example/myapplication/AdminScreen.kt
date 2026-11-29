@@ -92,6 +92,15 @@ fun AdminScreen(
             color = MaterialTheme.colorScheme.onBackground
         )
 
+        Button(
+            onClick = {
+                navController.navigate("adminmessagelogs")
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Message logs")
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
