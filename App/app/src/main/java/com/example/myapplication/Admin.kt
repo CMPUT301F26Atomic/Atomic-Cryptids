@@ -50,28 +50,26 @@ class Admin(
     }
 
     /**
-     * Removes a camper profile from Firestore using their unique ID.
+     * Removes a camper's profile and associated records from Firestore.
+     *
+     * Delegates database cleanup to ProfileRemovalRepository, including
+     * reservations, lottery entries, waitlist entries, reviews and
+     * username registration records.
      *
      * @param camper The camper whose profile will be removed.
-     * @param onSuccess Callback invoked when deletion succeeds.
-     * @param onError Callback that receives an error message if deletion fails.
+     * @param onSuccess Callback invoked when removal succeeds.
+     * @param onError Callback that receives an error message if removal fails.
      */
     fun removeCamper(
         camper: Camper,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        FirebaseFirestore.getInstance()
-            .collection("users")
-            .document(camper.id)
-            .delete()
-            .addOnSuccessListener {
-                onSuccess()
-            }
-            .addOnFailureListener {
-                Log.e("Admin", "removeCamper failed", it)
-                onError("Error: ${it.message}")
-            }
+        ProfileRemovalRepository.removeProfile(
+            uid = camper.id,
+            onSuccess = onSuccess,
+            onError = onError
+        )
     }
 
     /**
@@ -100,34 +98,90 @@ class Admin(
     }
 
     /**
-     * Removes a campsite owner's profile and all of their campsites in one batch,
-     * so the owner's listings no longer appear to entrants.
+     * Retrieves all administrator profiles except the currently
+     * authenticated administrator.
      *
-     * @param ownerId The uid of the owner to remove.
-     * @param onSuccess Callback invoked when deletion succeeds.
-     * @param onError Callback that receives an error message if deletion fails.
+     * Excludes the current administrator to prevent accidental
+     * deletion of their own account.
+     *
+     * @param onResult Callback that receives a list of administrator
+     * UID and username pairs.
+     * @param onError Callback that receives an error message if
+     * retrieval fails.
+     */
+    fun getAdmins(
+        onResult: (List<Pair<String, String>>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .whereEqualTo("role", "admin")
+            .get()
+            .addOnSuccessListener { result ->
+                val admins = result.documents
+                    .filter { it.id != uid }
+                    .map { document ->
+                        document.id to
+                                (document.getString("username") ?: "Unknown admin")
+                    }
+
+                onResult(admins)
+            }
+            .addOnFailureListener {
+                onError("Error: ${it.message}")
+            }
+    }
+
+    /**
+     * Removes another administrator's profile and associated
+     * records from Firestore.
+     *
+     * Prevents the currently authenticated administrator from
+     * deleting their own profile through the admin dashboard.
+     *
+     * @param adminId The UID of the administrator to remove.
+     * @param onSuccess Callback invoked when removal succeeds.
+     * @param onError Callback that receives an error message if
+     * removal fails.
+     */
+    fun removeAdmin(
+        adminId: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (!ProfileRemovalUtils.canRemoveAdmin(uid, adminId)) {
+            onError("You cannot remove your own administrator profile")
+            return
+        }
+
+        ProfileRemovalRepository.removeProfile(
+            uid = adminId,
+            onSuccess = onSuccess,
+            onError = onError
+        )
+    }
+
+    /**
+     * Removes a campsite owner's profile and associated records from Firestore.
+     *
+     * Delegates database cleanup to ProfileRemovalRepository, including
+     * owned campsites, lottery associations, reservations, reviews and
+     * username registration records.
+     *
+     * @param ownerId The UID of the campsite owner to remove.
+     * @param onSuccess Callback invoked when removal succeeds.
+     * @param onError Callback that receives an error message if removal fails.
      */
     fun removeOwner(
         ownerId: String,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val db = FirebaseFirestore.getInstance()
-        db.collection("campsites")
-            .whereEqualTo("owner", ownerId)
-            .get()
-            .addOnSuccessListener { snap ->
-                val batch = db.batch()
-                snap.documents.forEach { batch.delete(it.reference) }
-                batch.delete(db.collection("users").document(ownerId))
-                batch.commit()
-                    .addOnSuccessListener { onSuccess() }
-                    .addOnFailureListener {
-                        Log.e("Admin", "removeOwner failed", it)
-                        onError("Error: ${it.message}")
-                    }
-            }
-            .addOnFailureListener { onError("Error: ${it.message}") }
+        ProfileRemovalRepository.removeProfile(
+            uid = ownerId,
+            onSuccess = onSuccess,
+            onError = onError
+        )
     }
 
     /**
