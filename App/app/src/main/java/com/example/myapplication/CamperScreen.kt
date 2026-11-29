@@ -39,12 +39,14 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.TextButton
-
-//US 01.01.05 View campsite details
-//US 01.01.06 Join lottery
+import com.atomiccryptids.campsiteapp.User
 
 @Composable
-fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite: (Campsite) -> Unit) {
+fun CamperScreen(
+    navController: NavController,
+    user: User,
+    isAdmin: Boolean = false,
+    onSelectCampsite: (Campsite) -> Unit) {
     var campsites by remember { mutableStateOf<List<Campsite>?>(null) }
     var message by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
@@ -69,7 +71,7 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
 
     if (showSettings) {
         CamperProfileSetting(
-            camper = camper,
+            camper = user as Camper,
             onBack = { showSettings = false },
             onDeleted = {
                 navController.navigate("login") {
@@ -90,6 +92,15 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (isAdmin) {
+            TextButton(
+                onClick = {
+                    navController.navigate("admin")
+                }
+            ) {
+                Text("Back to admin")
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -259,7 +270,7 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
                 Button(
                     onClick = {
                         message = ""
-                        camper.searchCampsites({ campsites = it }, { message = it })
+                        user.searchCampsites({ campsites = it }, { message = it })
                     },
                     modifier = Modifier
                         .fillMaxWidth()
