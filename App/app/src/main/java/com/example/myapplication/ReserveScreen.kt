@@ -39,6 +39,7 @@ import androidx.navigation.NavController
 import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.Reservation
 import com.google.firebase.auth.FirebaseAuth
+import androidx.compose.runtime.DisposableEffect
 
 //US 01.04.01 View available reservation dates
 //US 01.04.02 Choose which campsite to reserve
@@ -52,7 +53,6 @@ fun ReserveScreen(navController: NavController, campsite: Campsite) {
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var refresh by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
 
     var confirmedReservation by remember {
@@ -77,8 +77,21 @@ fun ReserveScreen(navController: NavController, campsite: Campsite) {
         pendingCsv = null
     }
 
-    LaunchedEffect(refresh) {
-        Reservation.fetchActiveForCampsite(campsite.id, { existing = it }, { status = it })
+    DisposableEffect(campsite.id) {
+        val listener = Reservation.observe(
+            field = "campsiteId",
+            value = campsite.id,
+            onResult = { all ->
+                existing = all.filter { it.isActive() }
+            },
+            onError = {
+                status = it
+            }
+        )
+
+        onDispose {
+            listener.remove()
+        }
     }
 
     Column(
@@ -295,7 +308,6 @@ fun ReserveScreen(navController: NavController, campsite: Campsite) {
                             confirmedReservation = reservation
                             startDate = null
                             endDate = null
-                            refresh++
                         }
                     }
                 }
