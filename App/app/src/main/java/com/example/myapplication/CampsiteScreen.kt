@@ -70,6 +70,9 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
     var lotteryDetails by remember {
         mutableStateOf<Map<String, Any>?>(null)
     }
+    var ownerUsername by remember(campsite.getOwner()) {
+        mutableStateOf("Loading...")
+    }
 
     LaunchedEffect(campsite.id) {
         FirebaseFirestore.getInstance()
@@ -79,6 +82,21 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
             .addOnSuccessListener { snapshot ->
                 lotteryDetails = snapshot.documents.firstOrNull()?.data
                 lotteryLoaded = true
+            }
+    }
+
+    LaunchedEffect(campsite.getOwner()) {
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(campsite.getOwner())
+            .get()
+            .addOnSuccessListener { document ->
+                ownerUsername = document.getString("username")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Unknown owner"
+            }
+            .addOnFailureListener {
+                ownerUsername = "Unable to load owner"
             }
     }
 
@@ -215,7 +233,7 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 )
 
                 Text(
-                    text = campsite.getOwner(),
+                    text = ownerUsername,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
