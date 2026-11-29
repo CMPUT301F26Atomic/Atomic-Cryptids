@@ -109,6 +109,14 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
             TextButton(onClick = { showSettings = true }) {
                 Text("Profile settings")
             }
+
+            TextButton(
+                onClick = {
+                    navController.navigate("inbox")
+                }
+            ) {
+                Text("Inbox")
+            }
         }
 
         Text(

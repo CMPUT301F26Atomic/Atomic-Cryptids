@@ -212,7 +212,7 @@ class CampsiteOwner(
                 onError("Could not find lottery: " + error.message)
             }
     }
-
+    
     fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
 
         val db = FirebaseFirestore.getInstance()

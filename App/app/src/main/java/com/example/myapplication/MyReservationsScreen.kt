@@ -1,5 +1,7 @@
 package com.example.myapplication
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.atomiccryptids.campsiteapp.Reservation
@@ -40,13 +43,40 @@ import com.google.firebase.auth.FirebaseAuth
 //US 01.07.02 Confirmation of cancellation
 
 @Composable
-fun MyReservationsScreen(navController: NavController) {
+fun MyReservationsScreen(
+    navController: NavController,
+    onMessageOwner: (Reservation) -> Unit
+) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
     var reservations by remember { mutableStateOf<List<Reservation>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var pendingCancel by remember { mutableStateOf<Reservation?>(null) }
+
+    val context = LocalContext.current
+
+    var cancelledReservation by remember {
+        mutableStateOf<Reservation?>(null)
+    }
+
+    var pendingCsv by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    val csvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val csv = pendingCsv
+
+        if (uri != null && csv != null) {
+            ReservationCsvDownload.save(context, uri, csv) {
+                status = it
+            }
+        }
+
+        pendingCsv = null
+    }
 
     LaunchedEffect(refresh) {
         Reservation.fetchActiveForUser(
@@ -159,6 +189,13 @@ fun MyReservationsScreen(navController: NavController) {
                     )
 
                     OutlinedButton(
+                        onClick = { onMessageOwner(reservation) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Message owner")
+                    }
+
+                    OutlinedButton(
                         onClick = { pendingCancel = reservation },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -199,13 +236,34 @@ fun MyReservationsScreen(navController: NavController) {
                 TextButton(onClick = {
                     reservation.cancel { result ->
                         status = result
-                        refresh++
+
+                        if (result == "Cancelled") {
+                            cancelledReservation = reservation
+                            refresh++
+                        }
                     }
                     pendingCancel = null
                 }) { Text("Yes, cancel") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingCancel = null }) { Text("Keep it") }
+            }
+        )
+    }
+    cancelledReservation?.let { reservation ->
+        ReservationConfirmationDialog(
+            reservation = reservation,
+            isCancellation = true,
+            onDismiss = {
+                cancelledReservation = null
+            },
+            onDownloadCsv = {
+                pendingCsv = ReservationCsvExporter.generate(
+                    reservation,
+                    isCancellation = true
+                )
+
+                csvLauncher.launch("cancellation-confirmation.csv")
             }
         )
     }
