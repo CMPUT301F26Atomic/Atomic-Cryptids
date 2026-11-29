@@ -74,6 +74,17 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
         mutableStateOf("Loading...")
     }
 
+    LaunchedEffect(campsite.id) {
+        FirebaseFirestore.getInstance()
+            .collection("lotteries")
+            .whereArrayContains("campsiteIds", campsite.id)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                lotteryDetails = snapshot.documents.firstOrNull()?.data
+                lotteryLoaded = true
+            }
+    }
+
     LaunchedEffect(campsite.getOwner()) {
         FirebaseFirestore.getInstance()
             .collection("users")
@@ -217,12 +228,12 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 HorizontalDivider()
 
                 Text(
-                    text = ownerUsername,
+                    text = "Campsite owner",
                     style = MaterialTheme.typography.titleMedium
                 )
 
                 Text(
-                    text = campsite.getOwner(),
+                    text = ownerUsername,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
