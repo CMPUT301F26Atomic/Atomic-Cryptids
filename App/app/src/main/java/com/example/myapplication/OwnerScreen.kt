@@ -86,6 +86,16 @@ fun OwnerScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (isAdmin) {
+            TextButton(
+                onClick = {
+                    navController.navigate("admin")
+                }
+            ) {
+                Text("Back to admin")
+            }
+        }
+        
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -99,16 +109,6 @@ fun OwnerScreen(
                 }
             ) {
                 Text("Back")
-            }
-
-            if (isAdmin) {
-                TextButton(
-                    onClick = {
-                        navController.navigate("admin")
-                    }
-                ) {
-                    Text("Back to admin")
-                }
             }
         }
 

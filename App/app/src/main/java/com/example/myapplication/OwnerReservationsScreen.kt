@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,13 +35,18 @@ import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.Reservation
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import org.w3c.dom.Text
 
 //US 02.07.01 View list of active reservations as campsite owner
 //US 02.07.02 View list of past reservations as campsite owner
 //US 02.07.03 View list of cancelled reservations as campsite owner
 
 @Composable
-fun OwnerReservationsScreen(navController: NavController) {
+fun OwnerReservationsScreen(
+    navController: NavController,
+    owner: CampsiteOwner,
+    onMessageCamper: (Reservation) -> Unit
+) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
     var items by remember { mutableStateOf<List<Pair<Campsite, List<Reservation>>>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -189,6 +195,23 @@ fun OwnerReservationsScreen(navController: NavController) {
                     }
 
                     shown.forEach {
+                        var camperUsername by remember(it.userId) {
+                            mutableStateOf("Loading...")
+                        }
+
+                        LaunchedEffect(it.userId) {
+                            FirebaseFirestore.getInstance()
+                                .collection("users")
+                                .document(it.userId)
+                                .get()
+                                .addOnSuccessListener { document ->
+                                    camperUsername =
+                                        document.getString("username") ?: "Unknown camper"
+                                }
+                                .addOnFailureListener {
+                                    camperUsername = "Unknown camper"
+                                }
+                        }
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
@@ -210,10 +233,22 @@ fun OwnerReservationsScreen(navController: NavController) {
 
                                 Text(
                                     text = if (it.status == Reservation.Status.CANCELLED)
-                                        "Cancelled by camper: ${it.userId.take(8)}"
-                                    else "Camper: ${it.userId.take(8)}",
+                                        "Cancelled by camper: $camperUsername"
+                                    else "Camper: $camperUsername",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
+
+                                if (
+                                    it.status == Reservation.Status.ACTIVE &&
+                                    it.endDateMillis > System.currentTimeMillis()
+                                ) {
+                                    Button(
+                                        onClick = { onMessageCamper(it) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Message camper")
+                                    }
+                                }
                             }
                         }
                     }

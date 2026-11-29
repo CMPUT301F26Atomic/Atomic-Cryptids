@@ -92,6 +92,15 @@ fun CamperScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (isAdmin) {
+            TextButton(
+                onClick = {
+                    navController.navigate("admin")
+                }
+            ) {
+                Text("Back to admin")
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -108,18 +117,16 @@ fun CamperScreen(
                 Text("Back")
             }
 
-            if (isAdmin) {
-                TextButton(
-                    onClick = {
-                        navController.navigate("admin")
-                    }
-                ) {
-                    Text("Back to admin")
-                }
-            }
-
             TextButton(onClick = { showSettings = true }) {
                 Text("Profile settings")
+            }
+
+            TextButton(
+                onClick = {
+                    navController.navigate("inbox")
+                }
+            ) {
+                Text("Inbox")
             }
         }
 

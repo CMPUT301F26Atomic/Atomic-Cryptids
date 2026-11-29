@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import androidx.navigation.compose.currentBackStackEntryAsState
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,8 @@ import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
 import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.User
+import com.atomiccryptids.campsiteapp.Reservation
+import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun CampsiteApp(session: AppSessionViewModel) {
@@ -47,6 +50,13 @@ fun CampsiteApp(session: AppSessionViewModel) {
     }
     var campsite by session::campsite
     var camper by session::selectedCamper
+    var selectedReservation by remember {
+        mutableStateOf<Reservation?>(null)
+    }
+
+    var messageRecipientId by remember {
+        mutableStateOf("")
+    }
     NavHost(navController = navController, startDestination = profile.route) {
         composable("home") { HomeScreen(user, navController) }
         composable("login") { LaunchedEffect(Unit) { session.logout() } }
@@ -254,13 +264,124 @@ fun CampsiteApp(session: AppSessionViewModel) {
             )
         }
         composable("myreservations") {
-            MyReservationsScreen(navController)
+            MyReservationsScreen(
+                navController = navController,
+                onMessageOwner = { reservation ->
+                    FirebaseFirestore.getInstance()
+                        .collection("campsites")
+                        .document(reservation.campsiteId)
+                        .get()
+                        .addOnSuccessListener { document ->
+                            val ownerId = document.getString("owner")
+
+                            if (!ownerId.isNullOrBlank()) {
+                                selectedReservation = reservation
+                                messageRecipientId = ownerId
+                                navController.navigate("conversation")
+                            }
+                        }
+                        .addOnFailureListener {
+                            android.widget.Toast.makeText(
+                                navController.context,
+                                "Could not retrieve campsite owner",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                }
+            )
+        }
+
+        composable("adminmessagelogs") {
+            if (user !is Admin) {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack()
+                }
+                return@composable
+            }
+
+            AdminMessageLogsScreen(navController)
         }
         composable("mypastreservations") {
             MyPastReservationsScreen(navController)
         }
         composable("ownerreservations") {
-            OwnerReservationsScreen(navController)
+            OwnerReservationsScreen(
+                navController,
+                user as CampsiteOwner,
+                onMessageCamper = { reservation ->
+                    selectedReservation = reservation
+                    messageRecipientId = reservation.userId
+                    navController.navigate("conversation")
+                }
+            )
+        }
+        composable("inbox") {
+            Inbox(
+                navController = navController,
+                camper = user as Camper,
+                onOpenConversation = { message ->
+                    FirebaseFirestore.getInstance()
+                        .collection(Reservation.COLLECTION)
+                        .document(message.reservationId)
+                        .get()
+                        .addOnSuccessListener { document ->
+                            val reservation = document.data?.let {
+                                Reservation.fromMap(document.id, it)
+                            }
+
+                            if (
+                                reservation != null &&
+                                reservation.userId == user.uid &&
+                                reservation.isActive() &&
+                                reservation.endDateMillis > System.currentTimeMillis()
+                            ) {
+                                selectedReservation = reservation
+
+                                messageRecipientId =
+                                    if (message.senderId == user.uid)
+                                        message.recipientId
+                                    else
+                                        message.senderId
+
+                                navController.navigate("conversation")
+                            } else {
+                                Toast.makeText(
+                                    navController.context,
+                                    "Reservation is no longer active",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        .addOnFailureListener {
+                            Toast.makeText(
+                                navController.context,
+                                "Could not open conversation",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                }
+            )
+        }
+
+        composable("conversation") {
+            val reservation = selectedReservation
+
+            if (
+                reservation == null ||
+                messageRecipientId.isBlank() ||
+                (user !is Camper && user !is CampsiteOwner)
+            ) {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack()
+                }
+                return@composable
+            }
+
+            ConversationScreen(
+                navController = navController,
+                reservation = reservation,
+                recipientId = messageRecipientId
+            )
         }
     }
 }
