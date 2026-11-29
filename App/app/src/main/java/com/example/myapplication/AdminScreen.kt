@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import com.atomiccryptids.campsiteapp.User
 
 /**
  * Screen for admin
@@ -40,14 +42,15 @@ import androidx.compose.material3.AlertDialog
  * Option to view profiles of campers
  *
  * @param navController controller object for navigating between screens
- * @param admin object for user accessing
+ * @param user object for user accessing
  * @param onSelectCamper Callback invoked when a camper profile is selected.
  * @param onSelectCampsite Callback invoked when a campsite is selected.
  */
 @Composable
 fun AdminScreen(
     navController: NavController,
-    admin: Admin,
+    user: User,
+    onSwitchRole: (String, String) -> Unit,
     onSelectCamper: (Camper) -> Unit,
     onSelectCampsite: (Campsite) -> Unit
 ) {
@@ -69,15 +72,36 @@ fun AdminScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
-        TextButton(
-            onClick = {
-                navController.navigate("login") {
-                    popUpTo(0)
-                }
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Back")
+            TextButton(
+                onClick = {
+                    navController.navigate("login") {
+                        popUpTo(0)
+                    }
+                }
+            ) {
+                Text("Back")
+            }
+
+            TextButton(
+                onClick = {
+                    onSwitchRole("camper", "camper")
+                }
+            ) {
+                Text("Switch to camper")
+            }
+
+            TextButton(
+                onClick = {
+                    onSwitchRole("campsite owner", "owner")
+                }
+            ) {
+                Text("Switch to campsite owner")
+            }
         }
 
         Text(
@@ -119,7 +143,7 @@ fun AdminScreen(
                 Button(
                     onClick = {
                         message = ""
-                        admin.getCampers(
+                        (user as Admin).getCampers(
                             onResult = {
                                 campers = it
                                 message = "Found ${it.size} camper profiles"
@@ -217,7 +241,7 @@ fun AdminScreen(
                 Button(
                     onClick = {
                         message = ""
-                        admin.searchCampsites({ campsites = it }, {message = it})
+                        user.searchCampsites({ campsites = it }, {message = it})
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -308,7 +332,7 @@ fun AdminScreen(
                     onClick = {
                         isDeleting = true
 
-                        admin.removeCamper(
+                        (user as Admin).removeCamper(
                             camper = camper,
                             onSuccess = {
                                 campers = campers?.filter {
@@ -362,7 +386,7 @@ fun AdminScreen(
                     onClick = {
                         isDeleting = true
 
-                        admin.removeCampsite(
+                        (user as Admin).removeCampsite(
                             campsite = campsite,
                             onSuccess = {
                                 campsites = campsites?.filter {

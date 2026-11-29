@@ -1,5 +1,6 @@
 package com.example.myapplication
 
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,13 +19,26 @@ import com.atomiccryptids.campsiteapp.User
 fun CampsiteApp(session: AppSessionViewModel) {
     val state by session.accounts.state.collectAsState()
     val profile = state.profile
+
+    var activeRole by remember(profile) { mutableStateOf(profile?.role) }
+
     if (profile == null) {
         LoginScreen(state, session.accounts)
         return
     }
     val navController = rememberNavController()
-    val user: User = remember(profile) {
-        when (profile.role) {
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == "admin" && profile.role == "admin") {
+            activeRole = "admin"
+        }
+    }
+
+    val user: User = remember(profile, activeRole) {
+        when (activeRole) {
             "camper" -> Camper(profile.uid, profile.username)
             "campsite owner" -> CampsiteOwner(profile.uid, profile.username)
             "admin" -> Admin(profile.uid, profile.username)
@@ -48,7 +62,8 @@ fun CampsiteApp(session: AppSessionViewModel) {
             }
             CamperScreen(
                 navController,
-                user as Camper,
+                user,
+                profile.role == "admin",
                 onSelectCampsite = { selectedCampsite -> campsite = selectedCampsite }
             )
         }
@@ -160,15 +175,16 @@ fun CampsiteApp(session: AppSessionViewModel) {
                 return@composable
             }
             OwnerScreen(
-                navController = navController,
-                owner = user as CampsiteOwner,
+                navController,
+                user,
+                profile.role == "admin",
                 onSelectCampsite = { selectedCampsite ->
                     campsite = selectedCampsite
                 }
             )
         }
         composable("admin") {
-            if (user !is Admin) {
+            if (profile.role != "admin") {
                 LaunchedEffect(Unit) {
                     navController.navigate(profile.route) {
                         popUpTo(navController.graph.id) { inclusive = false }
@@ -177,9 +193,18 @@ fun CampsiteApp(session: AppSessionViewModel) {
                 }
                 return@composable
             }
+
+            if (user !is Admin) {
+                return@composable
+            }
+
             AdminScreen(
                 navController,
-                user as Admin,
+                user,
+                onSwitchRole = { newRole, route ->
+                    activeRole = newRole
+                    navController.navigate(route)
+                },
                 onSelectCamper = { selectedCamper -> camper = selectedCamper },
                 onSelectCampsite = { selectedCampsite -> campsite = selectedCampsite }
             )

@@ -36,10 +36,15 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import com.atomiccryptids.campsiteapp.User
 
 @Composable
 
-fun OwnerScreen(navController: NavController, owner: CampsiteOwner, onSelectCampsite: (Campsite) -> Unit) {
+fun OwnerScreen(
+    navController: NavController,
+    user: User,
+    isAdmin: Boolean = false,
+    onSelectCampsite: (Campsite) -> Unit) {
     var name by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -59,7 +64,7 @@ fun OwnerScreen(navController: NavController, owner: CampsiteOwner, onSelectCamp
 
 
     LaunchedEffect(Unit) {
-        owner.getOwnedCampsites(
+        (user as CampsiteOwner).getOwnedCampsites(
             onResult = { campsites ->
                 ownedCampsites = campsites
                 isLoadingCampsites = false
@@ -81,14 +86,30 @@ fun OwnerScreen(navController: NavController, owner: CampsiteOwner, onSelectCamp
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TextButton(
-            onClick = {
-                navController.navigate("login") {
-                    popUpTo(0)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = {
+                    navController.navigate("login") {
+                        popUpTo(0)
+                    }
+                }
+            ) {
+                Text("Back")
+            }
+
+            if (isAdmin) {
+                TextButton(
+                    onClick = {
+                        navController.navigate("admin")
+                    }
+                ) {
+                    Text("Back to admin")
                 }
             }
-        ) {
-            Text("Back")
         }
 
         Text(
@@ -391,7 +412,7 @@ fun OwnerScreen(navController: NavController, owner: CampsiteOwner, onSelectCamp
                             return@Button
                         }
 
-                        val campsite = owner.createCampsite(
+                        val campsite = (user as CampsiteOwner).createCampsite(
                             name,
                             description,
                             location,
@@ -402,7 +423,7 @@ fun OwnerScreen(navController: NavController, owner: CampsiteOwner, onSelectCamp
                         )
                         status = "Saving..."
 
-                        owner.postCampsite(campsite) { result ->
+                        user.postCampsite(campsite) { result ->
                             status = result
 
                             if (result == "Saved") {
