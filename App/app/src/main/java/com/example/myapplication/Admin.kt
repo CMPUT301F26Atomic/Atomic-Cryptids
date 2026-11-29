@@ -75,6 +75,62 @@ class Admin(
     }
 
     /**
+     * Gets all campsite owner profiles from Firestore as (uid, display name) pairs.
+     *
+     * @param onResult Callback that receives the list of owners.
+     * @param onError Callback that receives an error message if retrieval fails.
+     */
+    fun getOwners(
+        onResult: (List<Pair<String, String>>) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        FirebaseFirestore
+            .getInstance()
+            .collection("users")
+            .whereEqualTo("role", "campsite owner")
+            .get()
+            .addOnSuccessListener { result ->
+                val owners = result.documents.map { doc ->
+                    doc.id to (doc.getString("username") ?: doc.getString("name") ?: "")
+                }
+                onResult(owners)
+            }.addOnFailureListener {
+                onError("Error: ${it.message}")
+            }
+    }
+
+    /**
+     * Removes a campsite owner's profile and all of their campsites in one batch,
+     * so the owner's listings no longer appear to entrants.
+     *
+     * @param ownerId The uid of the owner to remove.
+     * @param onSuccess Callback invoked when deletion succeeds.
+     * @param onError Callback that receives an error message if deletion fails.
+     */
+    fun removeOwner(
+        ownerId: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val db = FirebaseFirestore.getInstance()
+        db.collection("campsites")
+            .whereEqualTo("owner", ownerId)
+            .get()
+            .addOnSuccessListener { snap ->
+                val batch = db.batch()
+                snap.documents.forEach { batch.delete(it.reference) }
+                batch.delete(db.collection("users").document(ownerId))
+                batch.commit()
+                    .addOnSuccessListener { onSuccess() }
+                    .addOnFailureListener {
+                        Log.e("Admin", "removeOwner failed", it)
+                        onError("Error: ${it.message}")
+                    }
+            }
+            .addOnFailureListener { onError("Error: ${it.message}") }
+    }
+
+    /**
      * Removes a campsite from Firestore using its unique ID.
      *
      * @param campsite The campsite to be removed.

@@ -212,4 +212,5 @@ class CampsiteOwner(
                 onError("Could not find lottery: " + error.message)
             }
     }
+
 }

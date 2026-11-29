@@ -10,6 +10,8 @@ import com.google.firebase.firestore.FirebaseFirestore
  * @param sentAt the time it was sent in milliseconds
  */
 data class NotificationItem(
+    val id: String,
+    val camperId: String,
     val message: String,
     val type: String,
     val sentAt: Long
@@ -58,11 +60,13 @@ object Notification {
                 val notifications = mutableListOf<NotificationItem>()
 
                 for (doc in result.documents) {
+                    val id = doc.getString("id") ?: ""
+                    val camperId = doc.getString("camperId") ?: ""
                     val message = doc.getString("message") ?: ""
                     val type = doc.getString("type") ?: ""
                     val sentAt = doc.getLong("sentAt") ?: 0L
 
-                    val notification = NotificationItem(message, type, sentAt)
+                    val notification = NotificationItem(id, camperId, message, type, sentAt)
                     notifications.add(notification)
                 }
 
