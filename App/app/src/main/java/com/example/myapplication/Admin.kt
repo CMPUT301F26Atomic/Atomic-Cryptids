@@ -154,4 +154,27 @@ class Admin(
                 onError("Error: ${it.message}")
             }
     }
+
+    /**
+     * Removes a review and rating from Firestore.
+     *
+     * @param reviewId Firestore document ID of the review.
+     * @param onSuccess Callback invoked when deletion succeeds.
+     * @param onError Callback that receives an error message if deletion fails.
+     */
+    fun deleteReview(
+        reviewId: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        FirebaseFirestore.getInstance()
+            .collection("reviews")
+            .document(reviewId)
+            .delete()
+            .addOnSuccessListener { onSuccess() }
+            .addOnFailureListener {
+                Log.e("Admin", "deleteReview failed", it)
+                onError("Error: ${it.message}")
+            }
+    }
 }
