@@ -212,7 +212,7 @@ class CampsiteOwner(
                 onError("Could not find lottery: " + error.message)
             }
     }
-    
+
     fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
 
         val db = FirebaseFirestore.getInstance()
@@ -257,6 +257,15 @@ class CampsiteOwner(
         for (camperUid in receivers) {
             Notification.send(camperUid, uid, type, message)
         }
+
+        val sentData = hashMapOf(
+            "senderId" to uid,
+            "type" to type,
+            "message" to message,
+            "sentAt" to System.currentTimeMillis()
+        )
+        FirebaseFirestore.getInstance().collection("sentNotifications")
+            .add(sentData)
 
         onResult("Notification sent to everyone in the list.")
     }

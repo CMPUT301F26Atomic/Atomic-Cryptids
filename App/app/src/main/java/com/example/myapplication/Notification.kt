@@ -75,4 +75,35 @@ object Notification {
                 onError("Could not load notifications: " + error.message)
             }
     }
+
+    /**
+     * Loads every notification an owner sends, with the newest one first.
+     *
+     * @param senderId the uid of the owner
+     * @param onResult called with the list of sent notifications
+     * @param onError called with an error message if loading fails
+     */
+    fun getSentNotifications(senderId: String, onResult: (List<NotificationItem>) -> Unit, onError: (String) -> Unit) {
+        val db = FirebaseFirestore.getInstance()
+
+        db.collection("sentNotifications")
+            .whereEqualTo("senderId", senderId)
+            .get()
+            .addOnSuccessListener { result ->
+                val sentNotifications = mutableListOf<NotificationItem>()
+
+                for (doc in result.documents) {
+                    val message = doc.getString("message") ?: ""
+                    val type = doc.getString("type") ?: ""
+                    val sentAt = doc.getLong("sentAt") ?: 0L
+                    sentNotifications.add(NotificationItem(message, type, sentAt))
+                }
+
+                onResult(sentNotifications.sortedByDescending { notification -> notification.sentAt })
+            }
+            .addOnFailureListener { error ->
+                onError("Could not load sent notifications: " + error.message)
+            }
+    }
+
 }

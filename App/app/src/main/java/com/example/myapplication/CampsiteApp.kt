@@ -199,6 +199,23 @@ fun CampsiteApp(session: AppSessionViewModel) {
                 }
             )
         }
+
+        composable("owner-sent-notifications") {
+            if (user !is CampsiteOwner) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(profile.route) {
+                        popUpTo(navController.graph.id) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                return@composable
+            }
+            OwnerSentNotificationsScreen(
+                navController = navController,
+                owner = user as CampsiteOwner
+            )
+        }
+
         composable("admin") {
             if (user !is Admin) {
                 LaunchedEffect(Unit) {
