@@ -237,6 +237,13 @@ class CampsiteOwner(
         )
     }
 
+    /**
+    * Loads the waiting list of the active lottery for a campsite.
+    *
+    * @param campsite the campsite whose lottery waiting list is loaded
+    * @param onResult called with the uids of the people on the waiting list
+    * @param onError called with a message if there is no lottery or loading fails
+    */
     fun getWaitlist(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
 
         // This block of code was written with help from Claude, prompted with:
@@ -283,6 +290,13 @@ class CampsiteOwner(
         )
     }
 
+    /**
+    * Loads the entrants of the active lottery for a campsite.
+    *
+    * @param campsite the campsite whose lottery entrants are loaded
+    * @param onResult called with the uids of the people in the lottery
+    * @param onError called with a message if there is no lottery or loading fails
+    */
     fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
 
         val db = FirebaseFirestore.getInstance()

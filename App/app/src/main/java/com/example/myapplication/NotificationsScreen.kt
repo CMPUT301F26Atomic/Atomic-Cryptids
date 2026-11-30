@@ -33,7 +33,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
- * Shows the camper whether they won or lost the lotteries they were in.
+ * Shows the notifications the camper has received, newest first.
+ *
+ * Outstanding issues: notifications are only loaded when the screen opens
  *
  * @param navController used to go back to the previous screen
  */

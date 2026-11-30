@@ -21,6 +21,9 @@ import com.atomiccryptids.campsiteapp.Campsite
  * Shows the people on the waiting list for a campsite's lottery.
  * The list is loaded when the screen opens.
  *
+ * Outstanding issues: the list doesn't update by itself if campers join or
+ * leave while the screen is open.
+ *
  * @param campsite The campsite whose lottery waiting list is shown.
  * @param owner The owner viewing the waiting list.
  * @param onBack Callback invoked when the owner returns to the previous screen.
