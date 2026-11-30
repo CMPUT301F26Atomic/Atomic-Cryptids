@@ -6,6 +6,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 
+/**
+ * Model for lotteries
+ */
 object SharedLotteryRepository {
     private val db: FirebaseFirestore
         get() = FirebaseFirestore.getInstance()
