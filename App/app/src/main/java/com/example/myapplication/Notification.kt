@@ -100,7 +100,7 @@ object Notification {
                     val message = doc.getString("message") ?: ""
                     val type = doc.getString("type") ?: ""
                     val sentAt = doc.getLong("sentAt") ?: 0L
-                    sentNotifications.add(NotificationItem(message, type, sentAt))
+                    sentNotifications.add(NotificationItem(doc.id, "", message, type, sentAt))
                 }
 
                 onResult(sentNotifications.sortedByDescending { notification -> notification.sentAt })
