@@ -27,18 +27,8 @@ interface User {
     fun searchCampsites(onResult: (List<Campsite>) -> Unit, onError: (String) -> Unit) {
         FirebaseFirestore.getInstance().collection("campsites").get()
             .addOnSuccessListener { result ->
-                val campsites = result.documents.map { doc ->
-                    Campsite(
-                        id = doc.id,
-                        capacity = (doc.getLong("capacity") ?: 0).toInt(),
-                        name = doc.getString("name") ?: "",
-                        owner = doc.getString("owner") ?: "",
-                        description = doc.getString("description") ?: "",
-                        rules = doc.getString("rules") ?: "",
-                        location = doc.getString("location") ?: "",
-                        availableStartDate = doc.getLong("availableStartDate"),
-                        availableEndDate = doc.getLong("availableEndDate")
-                    )
+                val campsites = result.documents.mapNotNull {
+                    Campsite.fromDoc(it)
                 }
                 onResult(campsites)
             }

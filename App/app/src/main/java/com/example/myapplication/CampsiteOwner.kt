@@ -26,18 +26,22 @@ class CampsiteOwner(
 
 
     /**
-     * Creates a campsite with the specified details and availability dates.
+     * Creates a campsite with its details, availability,
+     * descriptive tags and geographic coordinates.
      *
      * Associates the campsite with the currently authenticated Firebase user.
      * The availability start date is inclusive and the end date is exclusive.
      *
      * @param name Name of the campsite.
      * @param description Description of the campsite.
-     * @param location Location of the campsite.
+     * @param location Text-based location of the campsite.
      * @param capacity Maximum number of guests.
      * @param rules Rules associated with the campsite.
      * @param availableStartDate First available date in UTC milliseconds.
      * @param availableEndDate Exclusive end date in UTC milliseconds.
+     * @param tags Descriptive campsite tags.
+     * @param latitude Selected map latitude.
+     * @param longitude Selected map longitude.
      * @return The newly created Campsite object.
      */
     fun createCampsite(
@@ -47,7 +51,10 @@ class CampsiteOwner(
         capacity: Int,
         rules: String,
         availableStartDate: Long,
-        availableEndDate: Long
+        availableEndDate: Long,
+        tags: List<String> = emptyList(),
+        latitude: Double? = null,
+        longitude: Double? = null
     ): Campsite {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
 
@@ -59,7 +66,10 @@ class CampsiteOwner(
             location = location,
             rules = rules,
             availableStartDate = availableStartDate,
-            availableEndDate = availableEndDate
+            availableEndDate = availableEndDate,
+            tags = tags,
+            latitude = latitude,
+            longitude = longitude
         )
     }
 
@@ -100,18 +110,8 @@ class CampsiteOwner(
             .whereEqualTo("owner", uid)
             .get()
             .addOnSuccessListener { snapshot ->
-                val campsites = snapshot.documents.map { doc ->
-                    Campsite(
-                        id = doc.id,
-                        name = doc.getString("name") ?: "",
-                        capacity = (doc.getLong("capacity") ?: 0).toInt(),
-                        owner = doc.getString("owner") ?: "",
-                        description = doc.getString("description") ?: "",
-                        location = doc.getString("location") ?: "",
-                        rules = doc.getString("rules") ?: "",
-                        availableStartDate = doc.getLong("availableStartDate"),
-                        availableEndDate = doc.getLong("availableEndDate")
-                    )
+                val campsites = snapshot.documents.mapNotNull {
+                    Campsite.fromDoc(it)
                 }
 
                 onResult(campsites)

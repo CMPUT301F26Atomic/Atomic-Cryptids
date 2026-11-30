@@ -94,7 +94,24 @@ fun OwnerCampsiteDetailsScreen(
         CampsiteImageView(
             campsiteId = campsite.id
         )
+        if (campsite.getTags().isNotEmpty()) {
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
 
+            Text(
+                text = campsite.getTags().joinToString(" • "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        CampsiteMap(
+            latitude = campsite.getLatitude(),
+            longitude = campsite.getLongitude()
+        )
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
