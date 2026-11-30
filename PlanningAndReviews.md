@@ -28,13 +28,9 @@ Each member was assigned a minimum of five issues, bringing the total to 30. Mem
 - US 01.01.06
 - US 01.02.01
 - US 01.02.02
-- US 01.03.01
-- US 01.03.02
-- US 01.10.01
-- US 02.05.01
-- US 02.09.01
-- US 02.10.01
-- US 02.10.02
+- US 02.01.02
+- US 02.01.03
+
 
 ### Mason
 
@@ -127,3 +123,19 @@ Team members self-assigned the remaining issues.
 - US 03.03.01
 - US 03.06.01
 - US 03.12.01
+
+  ### Anshul
+
+- US 01.01.06
+- US 01.02.01
+- US 01.02.02
+- US 01.03.01
+- US 01.03.02
+- US 01.10.01
+- US 02.01.02
+- US 02.01.03
+- US 02.04.07
+- US 02.09.01
+- US 02.10.01
+- US 02.10.02
+- US 03.08.01
