@@ -349,7 +349,18 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 Text("Join Lottery")
             }
 
-            OutlinedButton(
+            TextButton(
+                onClick = {
+                    user.leaveLottery(campsite) { result ->
+                        message = result
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Leave lottery")
+            }
+
+            Button(
                 onClick = {
                     user.joinWaitlist(campsite) { result ->
                         message = result

@@ -218,6 +218,51 @@ class Camper(
             }
     }
 
+    fun leaveLottery(campsite: Campsite, onResult: (String) -> Unit) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            onResult("You are not signed in")
+            return
+        }
+        val uid = user.uid
+
+        val db = FirebaseFirestore.getInstance()
+        db.collection("lotteries")
+            .whereArrayContains("campsiteIds", campsite.id)
+            .get()
+            .addOnSuccessListener { result ->
+                if (result.isEmpty) {
+                    onResult("This campsite has no lottery")
+                    return@addOnSuccessListener
+                }
+
+                val lottery = result.documents[0]
+
+                if (lottery.getBoolean("drawCompleted") == true) {
+                    onResult("The draw has already happened, you can no longer leave")
+                    return@addOnSuccessListener
+                }
+
+                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
+                if (uid !in entrants) {
+                    onResult("You are not in the lottery")
+                    return@addOnSuccessListener
+                }
+
+                lottery.reference.update("entrants", FieldValue.arrayRemove(uid))
+                    .addOnSuccessListener {
+                        moveFirstToLottery(campsite)
+                        onResult("Left lottery")
+                    }
+                    .addOnFailureListener { error ->
+                        onResult("Could not leave: " + error.message)
+                    }
+            }
+            .addOnFailureListener { error ->
+                onResult("Could not find lottery: " + error.message)
+            }
+    }
+
     fun joinWaitlist(campsite: Campsite, onResult: (String) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null) {
@@ -331,6 +376,43 @@ class Camper(
                 onResult("Could not find lottery: " + error.message)
             }
     }
+
+    /**
+     * Moves the person who joined the waiting list first into the lottery,
+     * and sends them a notification.
+     *
+     * @param campsite the campsite whose lottery has an open spot
+     */
+    fun moveFirstToLottery(campsite: Campsite) {
+        val db = FirebaseFirestore.getInstance()
+        db.collection("lotteries")
+            .whereArrayContains("campsiteIds", campsite.id)
+            .get()
+            .addOnSuccessListener { result ->
+                if (result.isEmpty) {
+                    return@addOnSuccessListener
+                }
+
+                val lottery = result.documents[0]
+
+                val waitlist = lottery.get("waitlist") as? List<*> ?: emptyList<String>()
+
+                if (waitlist.isEmpty()) {
+                    return@addOnSuccessListener
+                }
+
+                val firstInLine = waitlist[0].toString()
+                lottery.reference.update(
+                    "entrants", FieldValue.arrayUnion(firstInLine),
+                    "waitlist", FieldValue.arrayRemove(firstInLine)
+                )
+                    .addOnSuccessListener {
+                        Notification.send(firstInLine, "system", "moved",
+                            "A spot opened up! You were moved from the waiting list into the lottery for " + campsite.getName() + ".")
+                    }
+            }
+    }
+
 
     fun submitReview(
         campsite: Campsite,
