@@ -12,7 +12,7 @@
 
 Various generative AI tools such as OpenAI ChatGPT, Anthropic Claude, and Google Gemini were used for development assistant throughout the project to support the following activities:
 
-- Code development: Assisted with implementing and refining Kotlin functionality, including campsite filtering, campsite management, lottery editing, and Firestore integration.
+- Code development: Assisted with implementing and refining Kotlin functionality, including campsite filtering, campsite management, lottery editing, Firestore integration and general UI development.
 
 - Debugging: Helped identify compilation errors, resolve Git merge conflicts, and troubleshoot Android Studio and Firebase issues.
 
