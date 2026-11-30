@@ -139,6 +139,18 @@ Team members self-assigned the remaining issues.
 - US 02.10.01
 - US 02.10.02
 - US 03.08.01
+
+### Khush
+
+- US 02.05.01
+- US 02.07.02
+- US 02.07.03
+- US 01.03.02
+- US 03.08.01
+- uml diagrams update
+- bug fixes for user profile deletion, waitlist blockout
+
+
 ### Seps
 - US 01.11.01
 - US 02.01.02
