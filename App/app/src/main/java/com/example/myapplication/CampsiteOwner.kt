@@ -209,34 +209,6 @@ class CampsiteOwner(
         )
     }
 
-    fun addCampsiteToLottery(
-        lotteryId: String,
-        campsiteId: String,
-        onResult: (String) -> Unit
-    ) {
-        SharedLotteryRepository.changeCampsite(
-            ownerUid = uid,
-            lotteryId = lotteryId,
-            campsiteId = campsiteId,
-            add = true,
-            onResult = onResult
-        )
-    }
-
-    fun removeCampsiteFromLottery(
-        lotteryId: String,
-        campsiteId: String,
-        onResult: (String) -> Unit
-    ) {
-        SharedLotteryRepository.changeCampsite(
-            ownerUid = uid,
-            lotteryId = lotteryId,
-            campsiteId = campsiteId,
-            add = false,
-            onResult = onResult
-        )
-    }
-
     fun getWaitlist(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
 
         // This block of code was written with help from Claude, prompted with:
