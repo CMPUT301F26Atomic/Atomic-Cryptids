@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.Reservation
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 
 /**
  * Displays the details of a campsite belonging to the current owner.
@@ -49,6 +51,13 @@ fun OwnerCampsiteDetailsScreen(
         onDispose {
             listener.remove()
         }
+    }
+
+    val qrBitmap = remember(campsite.id) {
+        if (campsite.id.isBlank()) null
+        else QrCodeUtil
+            .generateBitmap(QrCodeUtil.encodePayload(campsite.id))
+            ?.asImageBitmap()
     }
 
     Column(
@@ -192,6 +201,50 @@ fun OwnerCampsiteDetailsScreen(
                     text = campsite.getRules(),
                     style = MaterialTheme.typography.bodyMedium
                 )
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Share this campsite",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Scan this QR code to open the campsite details in the app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (qrBitmap != null) {
+                    Image(
+                        bitmap = qrBitmap,
+                        contentDescription = "QR code for ${campsite.getName()}",
+                        modifier = Modifier.size(220.dp)
+                    )
+                } else {
+                    Text(
+                        text = "QR code unavailable — campsite has not been saved yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

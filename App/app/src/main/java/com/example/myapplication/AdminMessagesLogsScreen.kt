@@ -174,17 +174,17 @@ fun AdminMessageLogsScreen(navController: NavController) {
                 ) {
                     Text(
                         text = campsiteNames[message.campsiteId]
-                            ?: message.campsiteId,
+                            ?: "Deleted campsite",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
 
                     Text(
-                        text = "From: ${usernames[message.senderId] ?: message.senderId}"
+                        text = "From: ${usernames[message.senderId] ?: "Deleted user"}"
                     )
 
                     Text(
-                        text = "To: ${usernames[message.recipientId] ?: message.recipientId}"
+                        text = "To: ${usernames[message.recipientId] ?: "Deleted user"}"
                     )
 
                     Text(
