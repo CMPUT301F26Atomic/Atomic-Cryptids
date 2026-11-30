@@ -147,6 +147,13 @@ fun OwnerScreen(
             }
         }
 
+        OutlinedButton(
+            onClick = { navController.navigate("owner-sent-notifications") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Sent Notifications")
+        }
+
         Text(
             text = "My Campsites",
             style = MaterialTheme.typography.titleLarge,

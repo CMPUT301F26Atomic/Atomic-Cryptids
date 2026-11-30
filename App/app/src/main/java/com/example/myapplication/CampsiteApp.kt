@@ -110,8 +110,30 @@ fun CampsiteApp(session: AppSessionViewModel) {
                 onEdit = {
                     navController.navigate("edit-owner-campsite")
                 },
+                onLotteryEntrants = {
+                    navController.navigate("owner-lottery-entrants")
+                },
                 onWaitList = {
                     navController.navigate("owner-waitlist")
+                }
+            )
+        }
+
+        composable("owner-lottery-entrants") {
+            if (campsite == null || user !is CampsiteOwner) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(profile.route) {
+                        popUpTo(navController.graph.id) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                return@composable
+            }
+            OwnerLotteryEntrantsScreen(
+                campsite = campsite as Campsite,
+                owner = user as CampsiteOwner,
+                onBack = {
+                    navController.popBackStack()
                 }
             )
         }
@@ -193,6 +215,23 @@ fun CampsiteApp(session: AppSessionViewModel) {
                 }
             )
         }
+
+        composable("owner-sent-notifications") {
+            if (user !is CampsiteOwner) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(profile.route) {
+                        popUpTo(navController.graph.id) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                return@composable
+            }
+            OwnerSentNotificationsScreen(
+                navController = navController,
+                owner = user as CampsiteOwner
+            )
+        }
+
         composable("admin") {
             if (profile.role != "admin") {
                 LaunchedEffect(Unit) {

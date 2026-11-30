@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.atomiccryptids.campsiteapp.Campsite
 
 /**
- * US 02.09.01 Shows the people on the waiting list for a campsite's lottery.
+ * Shows the people on the waiting list for a campsite's lottery.
  * The list is loaded when the screen opens.
  *
  * @param campsite The campsite whose lottery waiting list is shown.
@@ -33,6 +33,8 @@ fun OwnerWaitlistScreen(
 ) {
     var waitlist by remember { mutableStateOf<List<String>>(emptyList()) }
     var waitlistStatus by remember { mutableStateOf("") }
+    var notificationMessage by remember { mutableStateOf("") }
+    var sendStatus by remember { mutableStateOf("") }
 
     LaunchedEffect(campsite.id) {
         owner.getWaitlist(
@@ -95,6 +97,53 @@ fun OwnerWaitlistScreen(
                     text = "People on waiting list",
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Notify Waiting List",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                OutlinedTextField(
+                    value = notificationMessage,
+                    onValueChange = { notificationMessage = it },
+                    label = { Text("Message") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        owner.sendNotification(waitlist, "waitlist", notificationMessage) {
+                            sendStatus = it
+                        }
+                        notificationMessage = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Send Notification")
+                }
+
+                if (sendStatus.isNotEmpty()) {
+                    Text(
+                        text = sendStatus,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         }
 

@@ -26,14 +26,16 @@ object Notification {
      * Saves one notification for one camper.
      *
      * @param uid the uid of the camper who gets the notification
-     * @param type "win" or "lose"
+     * @param senderId the uid of who sent it ("system" if the app sent it)
+     * @param type type "win", "lose", "entrants" or "waitlist"
      * @param message the text the camper will see
      */
-    fun send(uid: String, type: String, message: String) {
+    fun send(uid: String, senderId: String, type: String, message: String) {
         val db = FirebaseFirestore.getInstance()
 
         val notificationData = hashMapOf(
             "uid" to uid,
+            "senderId" to senderId,
             "type" to type,
             "message" to message,
             "sentAt" to System.currentTimeMillis()
@@ -77,4 +79,35 @@ object Notification {
                 onError("Could not load notifications: " + error.message)
             }
     }
+
+    /**
+     * Loads every notification an owner sends, with the newest one first.
+     *
+     * @param senderId the uid of the owner
+     * @param onResult called with the list of sent notifications
+     * @param onError called with an error message if loading fails
+     */
+    fun getSentNotifications(senderId: String, onResult: (List<NotificationItem>) -> Unit, onError: (String) -> Unit) {
+        val db = FirebaseFirestore.getInstance()
+
+        db.collection("sentNotifications")
+            .whereEqualTo("senderId", senderId)
+            .get()
+            .addOnSuccessListener { result ->
+                val sentNotifications = mutableListOf<NotificationItem>()
+
+                for (doc in result.documents) {
+                    val message = doc.getString("message") ?: ""
+                    val type = doc.getString("type") ?: ""
+                    val sentAt = doc.getLong("sentAt") ?: 0L
+                    sentNotifications.add(NotificationItem(doc.id, "", message, type, sentAt))
+                }
+
+                onResult(sentNotifications.sortedByDescending { notification -> notification.sentAt })
+            }
+            .addOnFailureListener { error ->
+                onError("Could not load sent notifications: " + error.message)
+            }
+    }
+
 }
