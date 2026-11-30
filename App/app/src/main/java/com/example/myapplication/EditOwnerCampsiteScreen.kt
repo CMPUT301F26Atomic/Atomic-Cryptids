@@ -43,6 +43,17 @@ fun EditOwnerCampsiteScreen(
     var rules by remember(campsite.id) {
         mutableStateOf(campsite.getRules())
     }
+    var tags by remember(campsite.id) {
+        mutableStateOf(campsite.getTags().joinToString(", "))
+    }
+
+    var latitude by remember(campsite.id) {
+        mutableStateOf(campsite.getLatitude())
+    }
+
+    var longitude by remember(campsite.id) {
+        mutableStateOf(campsite.getLongitude())
+    }
 
     var status by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
@@ -130,12 +141,53 @@ fun EditOwnerCampsiteScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("Tags") },
+                    supportingText = {
+                        Text("Separate tags with commas")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                CampsiteMap(
+                    latitude = latitude,
+                    longitude = longitude,
+                    editable = true,
+                    onLocationSelected = { lat, lon ->
+                        latitude = lat
+                        longitude = lon
+                    }
+                )
+
                 Button(
                     onClick = {
                         val validCapacity = capacity.toIntOrNull()
 
-                        if (name.isBlank() || location.isBlank()) {
-                            status = "Name and location are required."
+                        val parsedTags = tags.split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .distinctBy { it.lowercase() }
+
+                        if (parsedTags.isEmpty()) {
+                            status = "Please enter at least one tag."
+                            return@Button
+                        }
+
+                        val selectedLatitude = latitude
+                        val selectedLongitude = longitude
+
+                        if (selectedLatitude == null || selectedLongitude == null) {
+                            status = "Please select a location on the map."
+                            return@Button
+                        }
+
+                        if (name.isBlank() ||
+                            location.isBlank() ||
+                            description.isBlank()
+                        ) {
+                            status = "Name, location and description are required."
                             return@Button
                         }
 
@@ -149,7 +201,10 @@ fun EditOwnerCampsiteScreen(
                             "location" to location.trim(),
                             "description" to description,
                             "capacity" to validCapacity,
-                            "rules" to rules
+                            "rules" to rules,
+                            "tags" to parsedTags,
+                            "latitude" to selectedLatitude,
+                            "longitude" to selectedLongitude
                         )
 
                         isSaving = true
