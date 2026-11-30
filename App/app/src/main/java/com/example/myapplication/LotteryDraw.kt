@@ -21,6 +21,13 @@ object LotteryDraw {
     fun isDrawDue(nowMillis: Long, registrationEnd: Long?, drawCompleted: Boolean): Boolean =
         !drawCompleted && registrationEnd != null && nowMillis >= registrationEnd
 
+    /**
+    * Looks up the names of a lottery's campsites and joins them into one string,
+    * so it can be used in the win and lose notifications.
+    *
+    * @param campsiteIds the ids of the campsites in the lottery
+    * @param onResult called with the names, for example "Elk Island, Jasper Ridge"
+    */
     fun getCampsiteNames(campsiteIds: List<String>, onResult: (String) -> Unit) {
         if (campsiteIds.isEmpty()) {
             onResult("a campsite")
@@ -28,6 +35,8 @@ object LotteryDraw {
         }
 
         val db = FirebaseFirestore.getInstance()
+        // This block of code was written with help from Claude AI, prompted with:
+        // "How do I wait until multiple Firestore reads in a loop are all finished before using the results"
         val campsiteNames = mutableListOf<String>()
         var remaining = campsiteIds.size
 

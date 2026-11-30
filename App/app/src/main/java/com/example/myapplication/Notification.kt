@@ -6,7 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
  * Holds the information for a notification that a camper received.
  *
  * @param message the text the camper will see
- * @param type "win" or "lose"
+ * @param type "win", "lose", "moved", "entrants" or "waitlist"
  * @param sentAt the time it was sent in milliseconds
  * @param campsiteName the campsite the owner sent it from
  */
@@ -66,6 +66,8 @@ object Notification {
                     return@addOnSuccessListener
                 }
 
+                // This block of code (The hash map) was written with help from Claude AI, prompted with:
+                // "How do I save a new document with multiple  fields to a Firestore collection in Kotlin"
                 val notificationData = hashMapOf(
                     "uid" to uid,
                     "senderId" to senderId,

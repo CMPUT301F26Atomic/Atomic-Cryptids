@@ -43,6 +43,12 @@ class Camper(
         return phone
     }
 
+    /**
+    * Returns whether the camper wants to receive notifications.
+    * The value is loaded from Firestore by loadPersonalInfo
+    *
+    * @return true if notifications are on, false if the camper opted out
+    */
     fun getNotificationSetting(): Boolean {
         return notificationSetting
     }
