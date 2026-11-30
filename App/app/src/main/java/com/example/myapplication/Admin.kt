@@ -205,8 +205,10 @@ class Admin(
     }
 
     /**
-     * Removes a campsite and its associated uploaded image
-     * from Firestore using an atomic batch.
+     * Removes a campsite and its associated records from Firestore.
+     *
+     * Delegates cleanup to ProfileRemovalRepository, including the
+     * uploaded image, lottery references, reservations and reviews.
      *
      * @param campsite The campsite to be removed.
      * @param onSuccess Callback invoked when deletion succeeds.
@@ -217,32 +219,11 @@ class Admin(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val db = FirebaseFirestore.getInstance()
-        val batch = db.batch()
-
-        batch.delete(
-            db.collection("campsites")
-                .document(campsite.id)
+        ProfileRemovalRepository.removeCampsite(
+            campsiteId = campsite.id,
+            onSuccess = onSuccess,
+            onError = onError
         )
-
-        // Remove the associated campsite image.
-        batch.delete(
-            db.collection("images")
-                .document(
-                    ImageRepository.getImageId(
-                        campsite.id, "campsite"
-                    )
-                )
-        )
-
-        batch.commit()
-            .addOnSuccessListener {
-                onSuccess()
-            }
-            .addOnFailureListener {
-                Log.e("Admin", "removeCampsite failed", it)
-                onError("Error: ${it.message}")
-            }
     }
 
     /**

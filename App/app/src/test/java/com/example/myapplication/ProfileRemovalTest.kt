@@ -147,6 +147,58 @@ class ProfileRemovalTest {
     }
 
     @Test
+    fun campsiteRemovalDeletesItsRecords() {
+        assertTrue(
+            ProfileRemovalUtils.shouldRemoveRecord(
+                "", "user2", "campsite1", setOf("campsite1")
+            )
+        )
+    }
+
+    @Test
+    fun campsiteRemovalPreservesOtherRecords() {
+        assertFalse(
+            ProfileRemovalUtils.shouldRemoveRecord(
+                "", "user2", "campsite2", setOf("campsite1")
+            )
+        )
+    }
+
+    @Test
+    fun campsiteRemovalIgnoresBlankUserIds() {
+        assertFalse(
+            ProfileRemovalUtils.shouldRemoveRecord(
+                "", "", "campsite2", setOf("campsite1")
+            )
+        )
+    }
+
+    @Test
+    fun campsiteRemovalDeletesLotteryOnlyForThatCampsite() {
+        assertTrue(
+            ProfileRemovalUtils.shouldRemoveLottery(
+                "", "owner1", listOf("campsite1"), setOf("campsite1")
+            )
+        )
+    }
+
+    @Test
+    fun campsiteRemovalPrunesSharedLotteryInsteadOfDeleting() {
+        assertFalse(
+            ProfileRemovalUtils.shouldRemoveLottery(
+                "", "owner1", listOf("campsite1", "campsite2"), setOf("campsite1")
+            )
+        )
+
+        assertEquals(
+            listOf("campsite1"),
+            ProfileRemovalUtils.getRemovedCampsites(
+                listOf("campsite1", "campsite2"), setOf("campsite1")
+            )
+        )
+    }
+
+    @Test
     fun adminCanRemoveAnotherAdmin() {
         assertTrue(
             ProfileRemovalUtils.canRemoveAdmin(
