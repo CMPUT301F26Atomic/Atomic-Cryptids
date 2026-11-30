@@ -1,7 +1,6 @@
 package com.atomiccryptids.campsiteapp
 
 import com.google.firebase.firestore.FirebaseFirestore
-
 /**
  * A booking of one campsite by one user for a date range.
  *
@@ -32,7 +31,7 @@ data class Reservation(
     val status: Status = Status.ACTIVE,
 ) {
 
-    enum class Status { ACTIVE, CANCELLED, COMPLETED }
+    enum class Status { ACTIVE, CANCELLED, COMPLETED, REJECTED }
 
     init {
         require(endDateMillis > startDateMillis) { "Reservation must end after it starts" }
@@ -70,12 +69,51 @@ data class Reservation(
     }
 
     fun cancel(onResult: (String) -> Unit) {
-        if (id.isBlank()) return onResult("Error: reservation was never saved")
-        FirebaseFirestore.getInstance().collection(COLLECTION).document(id)
-            .update("status", Status.CANCELLED.name)
-            .addOnSuccessListener { onResult("Cancelled") }
-            .addOnFailureListener { onResult("Error: ${it.message}") }
+        if (id.isBlank()) {
+            onResult("Error: reservation was never saved")
+            return
+        }
+
+        val uid = com.google.firebase.auth.FirebaseAuth
+            .getInstance().currentUser?.uid
+
+        if (uid == null) {
+            onResult("Error: Please sign in")
+            return
+        }
+
+        val db = FirebaseFirestore.getInstance()
+        val ref = db.collection(COLLECTION).document(id)
+
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(ref)
+
+            check(snapshot.getString("userId") == uid) {
+                "You can only cancel your own reservation"
+            }
+
+            check(snapshot.getString("status") == Status.ACTIVE.name) {
+                "Reservation is no longer active"
+            }
+
+            transaction.update(ref, "status", Status.CANCELLED.name)
+            Unit
+        }
+            .addOnSuccessListener {
+                onResult("Cancelled")
+            }
+            .addOnFailureListener {
+                onResult("Error: ${it.message}")
+            }
     }
+    fun canBeRejected(nowMillis: Long): Boolean =
+        status == Status.ACTIVE && startDateMillis > nowMillis
+
+    fun isHistory(nowMillis: Long): Boolean =
+        status == Status.REJECTED ||
+                status == Status.CANCELLED ||
+                status == Status.COMPLETED ||
+                endDateMillis <= nowMillis
 
     companion object {
         const val COLLECTION = "reservations"
@@ -166,6 +204,32 @@ data class Reservation(
                     onResult(reservations)
                 }
                 .addOnFailureListener { onError("Error: ${it.message}") }
+        }
+        fun observe(
+            field: String,
+            value: String,
+            onResult: (List<Reservation>) -> Unit,
+            onError: (String) -> Unit
+        ): com.google.firebase.firestore.ListenerRegistration {
+            return FirebaseFirestore.getInstance()
+                .collection(COLLECTION)
+                .whereEqualTo(field, value)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        onError("Error: ${error.message}")
+                    } else if (snapshot != null) {
+                        val reservations = snapshot.documents
+                            .mapNotNull { document ->
+                                fromMap(
+                                    document.id,
+                                    document.data ?: emptyMap()
+                                )
+                            }
+                            .sortedByDescending { it.startDateMillis }
+
+                        onResult(reservations)
+                    }
+                }
         }
 
 

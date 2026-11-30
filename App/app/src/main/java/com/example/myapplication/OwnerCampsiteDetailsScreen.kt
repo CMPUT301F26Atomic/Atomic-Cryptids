@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.Reservation
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 
@@ -36,12 +37,20 @@ fun OwnerCampsiteDetailsScreen(
     var bookedReservations by remember { mutableStateOf<List<Reservation>>(emptyList()) }
     var bookedStatus by remember { mutableStateOf("") }
 
-    LaunchedEffect(campsite.id) {
-        Reservation.fetchActiveForCampsite(
-            campsite.id,
-            { bookedReservations = it },
-            { bookedStatus = it },
+    DisposableEffect(campsite.id) {
+        val listener = Reservation.observe(
+            field = "campsiteId",
+            value = campsite.id,
+            onResult = { all ->
+                bookedReservations = all.filter { it.isActive() }
+            },
+            onError = {
+                bookedStatus = it
+            }
         )
+        onDispose {
+            listener.remove()
+        }
     }
 
     val qrBitmap = remember(campsite.id) {

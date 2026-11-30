@@ -162,4 +162,54 @@ object MessageRepository {
             sentAt = doc.getLong("sentAt") ?: return null
         )
     }
+    fun observeUserMessages(
+        userId: String,
+        onResult: (List<Message>) -> Unit,
+        onError: (String) -> Unit
+    ): () -> Unit {
+        val collection = FirebaseFirestore.getInstance()
+            .collection(COLLECTION)
+
+        var sent = emptyList<Message>()
+        var received = emptyList<Message>()
+
+        fun publish() {
+            onResult(
+                MessageUtils.sortInbox(
+                    (sent + received).distinctBy { it.id }
+                )
+            )
+        }
+
+        val outgoing = collection
+            .whereEqualTo("senderId", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError("Error: ${error.message}")
+                } else if (snapshot != null) {
+                    sent = snapshot.documents.mapNotNull {
+                        fromDocument(it)
+                    }
+                    publish()
+                }
+            }
+
+        val incoming = collection
+            .whereEqualTo("recipientId", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError("Error: ${error.message}")
+                } else if (snapshot != null) {
+                    received = snapshot.documents.mapNotNull {
+                        fromDocument(it)
+                    }
+                    publish()
+                }
+            }
+
+        return {
+            outgoing.remove()
+            incoming.remove()
+        }
+    }
 }
