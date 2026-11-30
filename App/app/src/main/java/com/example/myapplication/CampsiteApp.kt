@@ -341,6 +341,19 @@ fun CampsiteApp(session: AppSessionViewModel) {
             AdminMessageLogsScreen(navController)
         }
 
+        composable("adminnotificationlogs") {
+            if (user !is Admin) {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack()
+                }
+                return@composable
+            }
+
+            AdminNotificationLogsScreen(
+                navController = navController
+            )
+        }
+
 
         composable("adminimagegallery") {
             if (user !is Admin) {

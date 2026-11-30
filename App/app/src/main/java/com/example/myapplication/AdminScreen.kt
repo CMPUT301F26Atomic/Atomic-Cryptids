@@ -226,6 +226,17 @@ fun AdminScreen(
                                 )
                             }
 
+                            OutlinedButton(
+                                onClick = {
+                                    navController.navigate("adminnotificationlogs")
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("viewNotificationLogs")
+                            ) {
+                                Text("View notification logs")
+                            }
+
 
                             TextButton(
                                 onClick = {

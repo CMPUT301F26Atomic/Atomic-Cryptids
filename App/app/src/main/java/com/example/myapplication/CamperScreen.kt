@@ -43,6 +43,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.atomiccryptids.campsiteapp.User
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 
 
 @Composable
@@ -163,6 +167,20 @@ fun CamperScreen(
             ) {
                 Text("Inbox")
             }
+
+            // This block of code was written with help from Claude (AI), prompted with:
+            // How to make a text button into a bell icon button
+            IconButton(
+                onClick = {
+                    navController.navigate("notifications")
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = "Notifications",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
         Text(
@@ -188,13 +206,6 @@ fun CamperScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Text("My reservations")
-            }
-
-            OutlinedButton(
-                onClick = { navController.navigate("notifications") },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Notifications")
             }
         }
 

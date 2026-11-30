@@ -32,9 +32,11 @@ fun OwnerWaitlistScreen(
     onBack: () -> Unit
 ) {
     var waitlist by remember { mutableStateOf<List<String>>(emptyList()) }
+    var usernames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var waitlistStatus by remember { mutableStateOf("") }
     var notificationMessage by remember { mutableStateOf("") }
     var sendStatus by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
 
     LaunchedEffect(campsite.id) {
         owner.getWaitlist(
@@ -42,6 +44,12 @@ fun OwnerWaitlistScreen(
             { waitlist = it },
             { waitlistStatus = it },
         )
+    }
+
+    LaunchedEffect(waitlist) {
+        owner.getUsernames(waitlist) {
+            usernames = it
+        }
     }
 
     Column(
@@ -128,14 +136,32 @@ fun OwnerWaitlistScreen(
 
                 Button(
                     onClick = {
-                        owner.sendNotification(waitlist, "waitlist", notificationMessage) {
-                            sendStatus = it
+                        isSending = true
+                        sendStatus = ""
+
+                        owner.sendNotification(
+                            waitlist,
+                            "waitlist",
+                            notificationMessage,
+                            campsite.getName()
+                        ) { result ->
+                            sendStatus = result
+                            isSending = false
+
+                            if (result.startsWith("Sent:")) {
+                                notificationMessage = ""
+                            }
                         }
-                        notificationMessage = ""
                     },
+                    enabled = !isSending &&
+                            notificationMessage.isNotBlank() &&
+                            waitlist.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Send Notification")
+                    Text(
+                        if (isSending) "Sending..."
+                        else "Send Notification"
+                    )
                 }
 
                 if (sendStatus.isNotEmpty()) {
@@ -183,7 +209,7 @@ fun OwnerWaitlistScreen(
                         )
                     ) {
                         Text(
-                            text = uid,
+                            text = usernames[uid] ?: uid,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(12.dp)
                         )
