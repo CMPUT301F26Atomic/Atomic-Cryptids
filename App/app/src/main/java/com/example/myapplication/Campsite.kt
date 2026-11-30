@@ -62,110 +62,107 @@ class Campsite(
                 put("availableEndDate", it)
             }
         }
-            /**
-             * Checks whether the campsite is available on a specified date.
-             *
-             * The start date is inclusive and the end date is exclusive.
-             * Returns false if the campsite has no availability dates specified.
-             *
-             * @param date The date to check, in milliseconds.
-             * @return True if the date is within the campsite's availability,
-             */
-            fun isAvailableOn(date: Long): Boolean {
-                val start = availableStartDate ?: return false
-                val end = availableEndDate ?: return false
+    /**
+     * Checks whether the campsite is available on a specified date.
+     *
+     * The start date is inclusive and the end date is exclusive.
+     * Returns false if the campsite has no availability dates specified.
+     *
+     * @param date The date to check, in milliseconds.
+     * @return True if the date is within the campsite's availability,
+     */
+    fun isAvailableOn(date: Long): Boolean {
+        val start = availableStartDate ?: return false
+        val end = availableEndDate ?: return false
 
-                return date >= start && date < end
-            }
+        return date >= start && date < end
+    }
 
-            fun generateQRCode(): String {
-                return "QR Code"
-            }
+    fun generateQRCode(): String {
+        return "QR Code"
+    }
 
-            fun addParticipant(name: String) {
-                if (participants.size < capacity) {
-                    participants.add(name)
-                }
-            }
+    fun getCapacity(): Int {
+        return capacity
+    }
 
-            fun getCapacity(): Int {
-                return capacity
-            }
+    fun getName(): String {
+        return name
+    }
 
-            fun getName(): String {
-                return name
-            }
+    fun getOwner(): String {
+        return owner
+    }
 
-            fun getOwner(): String {
-                return owner
-            }
+    fun getDescription(): String {
+        return description
+    }
 
-            fun getDescription(): String {
-                return description
-            }
+    fun getLocation(): String {
+        return location
+    }
 
-            fun getLocation(): String {
-                return location
-            }
+    fun getRules(): String {
+        return rules
+    }
 
-            fun getRules(): String {
-                return rules
-            }
+    fun getTags(): List<String> {
+        return tags
+    }
 
-            fun getTags(): List<String> {
-                return tags
-            }
-
-            fun getLatitude(): Double? {
-                return latitude
-            }
+    fun getLatitude(): Double? {
+        return latitude
+    }
 
 
-            fun getLongitude(): Double? {
-                return longitude
-            }
-            fun getAvailableStartDate(): Long? {
-                return availableStartDate
-            }
+    fun getLongitude(): Double? {
+        return longitude
+    }
+    fun getAvailableStartDate(): Long? {
+        return availableStartDate
+    }
 
-            fun getAvailableEndDate(): Long? {
-                return availableEndDate
-            }
+    fun getAvailableEndDate(): Long? {
+        return availableEndDate
+    }
 
-            fun getOccupancy(): Int {
-                return participants.size
-            }
-
-
+    fun getOccupancy(): Int {
+        return participants.size
+    }
 
 
-            fun save(onResult: (String) -> Unit) {
+    /**
+     * Save campsite to database
+     *
+     * @param onResult Callback to get the resulting message
+     */
+    fun save(onResult: (String) -> Unit) {
                 FirebaseFirestore.getInstance().collection("campsites").add(campsiteToMap)
                     .addOnSuccessListener { onResult("Saved") }
                     .addOnFailureListener { onResult("Error: ${it.message}") }
             }
 
-            companion object {
-                fun fromDoc(doc: DocumentSnapshot): Campsite? {
-                    val name = doc.getString("name")?.trim() ?: return null
-                    if (name.isBlank()) return null
-                    return Campsite(
-                        id = doc.id,
-                        name = name,
-                        capacity = doc.getLong("capacity")?.toInt() ?: 0,
-                        owner = doc.getString("owner") ?: "",
-                        occupancy = doc.getLong("occupancy")?.toInt() ?: 0,
-                        description = doc.getString("description") ?: "",
-                        location = doc.getString("location") ?: "",
-                        rules = doc.getString("rules") ?: "",
-                        availableStartDate = doc.getLong("availableStartDate"),
-                        availableEndDate = doc.getLong("availableEndDate"),
-                        tags = (doc.get("tags") as? List<*>)
-                            .orEmpty()
-                            .filterIsInstance<String>(),
-                        latitude = doc.getDouble("latitude"),
-                        longitude = doc.getDouble("longitude"),
-                    )
-                }
-            }
+    companion object {
+        fun fromDoc(doc: DocumentSnapshot): Campsite? {
+            val name = doc.getString("name")?.trim() ?: return null
+            if (name.isBlank()) return null
+            return Campsite(
+                id = doc.id,
+                name = name,
+                capacity = doc.getLong("capacity")?.toInt() ?: 0,
+                owner = doc.getString("owner") ?: "",
+                occupancy = doc.getLong("occupancy")?.toInt() ?: 0,
+                description = doc.getString("description") ?: "",
+                location = doc.getString("location") ?: "",
+                rules = doc.getString("rules") ?: "",
+                availableStartDate = doc.getLong("availableStartDate"),
+                availableEndDate = doc.getLong("availableEndDate"),
+                tags = (doc.get("tags") as? List<*>)
+                    .orEmpty()
+                    .filterIsInstance<String>(),
+                latitude = doc.getDouble("latitude"),
+                longitude = doc.getDouble("longitude"),
+            )
         }
+    }
+}

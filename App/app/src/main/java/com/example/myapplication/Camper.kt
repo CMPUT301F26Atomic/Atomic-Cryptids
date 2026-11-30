@@ -8,6 +8,15 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 
+/**
+ * Class to represent camper
+ *
+ * @property uid Unique user id
+ * @property username Username string
+ * @property name the camper's chosen name
+ * @property email the camper's email address
+ * @property phone the camper's phone number
+ */
 class Camper(
     override val uid: String,
     override val username: String,
@@ -607,7 +616,14 @@ class Camper(
     }
 
 
-
+    /**
+     * Submit a review and rating for campsite
+     *
+     * @param campsite Campsite object
+     * @param rating Rating value out of 5 stars
+     * @param reviewText Text of the review
+     * @param onResult Callback to get the result
+     */
     fun submitReview(
         campsite: Campsite,
         rating: Int,

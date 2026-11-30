@@ -1,6 +1,8 @@
 package com.example.myapplication
 
-
+/**
+ * Object for lottery policy anc changing membership
+ */
 object SharedLotteryPolicy {
 
     fun canChange(

@@ -7,6 +7,12 @@ import androidx.navigation.NavHostController
 import com.atomiccryptids.campsiteapp.User
 import com.google.firebase.auth.FirebaseAuth
 
+/**
+ * Home screen UI element
+ *
+ * @param user object for user
+ * @param navController controller object
+ */
 @Composable
 
 fun HomeScreen(user: User?, navController: NavHostController) {
