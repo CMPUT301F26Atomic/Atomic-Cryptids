@@ -462,6 +462,152 @@ class CamperTest {
         assertEquals("You are not signed in", callbackResult)
     }
 
+    @Test
+    fun `joinWaitlist returns error when registration is closed`() {
+        val lotteriesCol = mockk<CollectionReference>()
+        val query = mockk<Query>()
+        val querySnapshot = mockk<QuerySnapshot>()
+        val lotteryDoc = mockk<DocumentSnapshot>()
+
+        every { mockDb.collection("lotteries") } returns lotteriesCol
+        every { lotteriesCol.whereArrayContains("campsiteIds", "camp1") } returns query
+        every { query.get() } returns mockSuccessTask(querySnapshot)
+        every { querySnapshot.isEmpty } returns false
+        every { querySnapshot.documents } returns listOf(lotteryDoc)
+        every { lotteryDoc.getBoolean("drawCompleted") } returns false
+        every { lotteryDoc.getLong("registrationStartDate") } returns 100L
+        every { lotteryDoc.getLong("registrationEndDate") } returns 200L
+        every { LotteryValidator.isRegistrationOpen(any(), 100L, 200L) } returns false
+
+        var callbackResult = ""
+        camper.joinWaitlist(testCampsite) { callbackResult = it }
+
+        assertEquals("Registration is closed for this lottery", callbackResult)
+    }
+
+    @Test
+    fun `joinWaitlist succeeds when lottery is full and waitlist has space`() {
+        val lotteriesCol = mockk<CollectionReference>()
+        val query = mockk<Query>()
+        val querySnapshot = mockk<QuerySnapshot>()
+        val lotteryDoc = mockk<DocumentSnapshot>()
+        val lotteryRef = mockk<DocumentReference>()
+        val transaction = mockk<Transaction>(relaxed = true)
+
+        every { mockDb.collection("lotteries") } returns lotteriesCol
+        every { lotteriesCol.whereArrayContains("campsiteIds", "camp1") } returns query
+        every { query.get() } returns mockSuccessTask(querySnapshot)
+        every { querySnapshot.isEmpty } returns false
+        every { querySnapshot.documents } returns listOf(lotteryDoc)
+        every { lotteryDoc.reference } returns lotteryRef
+        every { lotteryDoc.exists() } returns true
+        every { lotteryDoc.getBoolean("drawCompleted") } returns false
+        every { lotteryDoc.getLong("registrationStartDate") } returns 100L
+        every { lotteryDoc.getLong("registrationEndDate") } returns 9999999999999L
+        every { lotteryDoc.getLong("capacity") } returns 2L
+        every { lotteryDoc.getLong("waitlistCapacity") } returns 5L
+        every { lotteryDoc.get("entrants") } returns listOf("other1", "other2")
+        every { lotteryDoc.get("waitlist") } returns listOf("waiter1")
+        every { LotteryValidator.isRegistrationOpen(any(), any(), any()) } returns true
+        every { transaction.get(lotteryRef) } returns lotteryDoc
+
+        val txSlot = slot<Transaction.Function<Unit>>()
+        every { mockDb.runTransaction(capture(txSlot)) } answers {
+            txSlot.captured.apply(transaction)
+            mockSuccessTask(Unit)
+        }
+
+        var callbackResult = ""
+        camper.joinWaitlist(testCampsite) { callbackResult = it }
+
+        assertEquals("Joined waiting list", callbackResult)
+        verify { transaction.update(lotteryRef, "waitlist", any()) }
+    }
+
+    @Test
+    fun `joinWaitlist fails when lottery is not full`() {
+        val lotteriesCol = mockk<CollectionReference>()
+        val query = mockk<Query>()
+        val querySnapshot = mockk<QuerySnapshot>()
+        val lotteryDoc = mockk<DocumentSnapshot>()
+        val lotteryRef = mockk<DocumentReference>()
+        val transaction = mockk<Transaction>(relaxed = true)
+
+        every { mockDb.collection("lotteries") } returns lotteriesCol
+        every { lotteriesCol.whereArrayContains("campsiteIds", "camp1") } returns query
+        every { query.get() } returns mockSuccessTask(querySnapshot)
+        every { querySnapshot.isEmpty } returns false
+        every { querySnapshot.documents } returns listOf(lotteryDoc)
+        every { lotteryDoc.reference } returns lotteryRef
+        every { lotteryDoc.exists() } returns true
+        every { lotteryDoc.getBoolean("drawCompleted") } returns false
+        every { lotteryDoc.getLong("registrationStartDate") } returns 100L
+        every { lotteryDoc.getLong("registrationEndDate") } returns 9999999999999L
+        every { lotteryDoc.getLong("capacity") } returns 5L
+        every { lotteryDoc.getLong("waitlistCapacity") } returns 5L
+        every { lotteryDoc.get("entrants") } returns listOf("other1")
+        every { lotteryDoc.get("waitlist") } returns emptyList<String>()
+        every { LotteryValidator.isRegistrationOpen(any(), any(), any()) } returns true
+        every { transaction.get(lotteryRef) } returns lotteryDoc
+
+        val txSlot = slot<Transaction.Function<Unit>>()
+        every { mockDb.runTransaction(capture(txSlot)) } answers {
+            try {
+                txSlot.captured.apply(transaction)
+                mockSuccessTask(Unit)
+            } catch (e: Exception) {
+                mockFailureTask(e)
+            }
+        }
+
+        var callbackResult = ""
+        camper.joinWaitlist(testCampsite) { callbackResult = it }
+
+        assertEquals("Lottery is not full, join the lottery instead", callbackResult)
+    }
+
+    @Test
+    fun `joinWaitlist fails when waiting list is full`() {
+        val lotteriesCol = mockk<CollectionReference>()
+        val query = mockk<Query>()
+        val querySnapshot = mockk<QuerySnapshot>()
+        val lotteryDoc = mockk<DocumentSnapshot>()
+        val lotteryRef = mockk<DocumentReference>()
+        val transaction = mockk<Transaction>(relaxed = true)
+
+        every { mockDb.collection("lotteries") } returns lotteriesCol
+        every { lotteriesCol.whereArrayContains("campsiteIds", "camp1") } returns query
+        every { query.get() } returns mockSuccessTask(querySnapshot)
+        every { querySnapshot.isEmpty } returns false
+        every { querySnapshot.documents } returns listOf(lotteryDoc)
+        every { lotteryDoc.reference } returns lotteryRef
+        every { lotteryDoc.exists() } returns true
+        every { lotteryDoc.getBoolean("drawCompleted") } returns false
+        every { lotteryDoc.getLong("registrationStartDate") } returns 100L
+        every { lotteryDoc.getLong("registrationEndDate") } returns 9999999999999L
+        every { lotteryDoc.getLong("capacity") } returns 1L
+        every { lotteryDoc.getLong("waitlistCapacity") } returns 1L
+        every { lotteryDoc.get("entrants") } returns listOf("other1")
+        every { lotteryDoc.get("waitlist") } returns listOf("waiter1")
+        every { LotteryValidator.isRegistrationOpen(any(), any(), any()) } returns true
+        every { transaction.get(lotteryRef) } returns lotteryDoc
+
+        val txSlot = slot<Transaction.Function<Unit>>()
+        every { mockDb.runTransaction(capture(txSlot)) } answers {
+            try {
+                txSlot.captured.apply(transaction)
+                mockSuccessTask(Unit)
+            } catch (e: Exception) {
+                mockFailureTask(e)
+            }
+        }
+
+        var callbackResult = ""
+        camper.joinWaitlist(testCampsite) { callbackResult = it }
+
+        assertEquals("Waiting list is full", callbackResult)
+    }
+
     // --- 9. leaveWaitlist ---
 
     @Test
