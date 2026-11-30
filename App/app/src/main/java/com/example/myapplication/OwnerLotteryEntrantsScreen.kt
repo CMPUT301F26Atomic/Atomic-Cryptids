@@ -32,9 +32,11 @@ fun OwnerLotteryEntrantsScreen(
     onBack: () -> Unit
 ) {
     var entrants by remember { mutableStateOf<List<String>>(emptyList()) }
+    var usernames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var entrantsStatus by remember { mutableStateOf("") }
     var notificationMessage by remember { mutableStateOf("") }
     var sendStatus by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
 
     LaunchedEffect(campsite.id) {
         owner.getLotteryEntrants(
@@ -42,6 +44,12 @@ fun OwnerLotteryEntrantsScreen(
             { entrants = it },
             { entrantsStatus = it },
         )
+    }
+
+    LaunchedEffect(entrants) {
+        owner.getUsernames(entrants) {
+            usernames = it
+        }
     }
 
     Column(
@@ -128,14 +136,32 @@ fun OwnerLotteryEntrantsScreen(
 
                 Button(
                     onClick = {
-                        owner.sendNotification(entrants, "entrants", notificationMessage, campsite.getName()) {
-                            sendStatus = it
+                        isSending = true
+                        sendStatus = ""
+
+                        owner.sendNotification(
+                            entrants,
+                            "entrants",
+                            notificationMessage,
+                            campsite.getName()
+                        ) { result ->
+                            sendStatus = result
+                            isSending = false
+
+                            if (result.startsWith("Sent:")) {
+                                notificationMessage = ""
+                            }
                         }
-                        notificationMessage = ""
                     },
+                    enabled = !isSending &&
+                            notificationMessage.isNotBlank() &&
+                            entrants.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Send Notification")
+                    Text(
+                        if (isSending) "Sending..."
+                        else "Send Notification"
+                    )
                 }
 
                 if (sendStatus.isNotEmpty()) {
@@ -183,7 +209,7 @@ fun OwnerLotteryEntrantsScreen(
                         )
                     ) {
                         Text(
-                            text = uid,
+                            text = usernames[uid] ?: uid,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(12.dp)
                         )

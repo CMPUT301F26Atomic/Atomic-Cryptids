@@ -18,30 +18,51 @@ data class NotificationItem(
     val sentAt: Long,
     val campsiteName: String
 )
-
+/**
+ * Represents the outcome of a notification delivery attempt.
+ */
+enum class DeliveryResult {
+    SENT,
+    SKIPPED,
+    FAILED
+}
 /**
  * Saves and loads notifications using the "notifications" collection in Firestore.
  */
 object Notification {
 
     /**
-     * Saves one notification for one camper.
+     * Sends a notification to a camper if their notification
+     * preferences allow it.
      *
-     * @param uid the uid of the camper who gets the notification
-     * @param senderId the uid of who sent it ("system" if the app sent it)
-     * @param type type "win", "lose", "entrants" or "waitlist"
-     * @param message the text the camper will see
-     * @param campsiteName the campsite it is about
+     * @param uid The recipient's UID.
+     * @param senderId The sender's UID, or "system".
+     * @param type The notification category.
+     * @param message The notification content.
+     * @param campsiteName The associated campsite name.
+     * @param onResult Callback reporting the delivery outcome.
      */
-    fun send(uid: String, senderId: String, type: String, message: String, campsiteName: String = "") {
+    fun send(
+        uid: String,
+        senderId: String,
+        type: String,
+        message: String,
+        campsiteName: String = "",
+        onResult: (DeliveryResult) -> Unit = {}
+    ) {
         val db = FirebaseFirestore.getInstance()
 
         db.collection("users").document(uid)
             .get()
             .addOnSuccessListener { userDoc ->
-                val notificationSetting = userDoc.getBoolean("notifications")
 
-                if (notificationSetting == false) {
+                if (!userDoc.exists()) {
+                    onResult(DeliveryResult.FAILED)
+                    return@addOnSuccessListener
+                }
+
+                if (userDoc.getBoolean("notifications") == false) {
+                    onResult(DeliveryResult.SKIPPED)
                     return@addOnSuccessListener
                 }
 
@@ -56,6 +77,15 @@ object Notification {
 
                 db.collection("notifications")
                     .add(notificationData)
+                    .addOnSuccessListener {
+                        onResult(DeliveryResult.SENT)
+                    }
+                    .addOnFailureListener {
+                        onResult(DeliveryResult.FAILED)
+                    }
+            }
+            .addOnFailureListener {
+                onResult(DeliveryResult.FAILED)
             }
     }
 
@@ -92,6 +122,59 @@ object Notification {
             }
             .addOnFailureListener { error ->
                 onError("Could not load notifications: " + error.message)
+            }
+    }
+
+    /**
+     * Retrieves all owner broadcast notification logs for
+     * administrative review, ordered from newest to oldest.
+     *
+     * Supports older notification records that do not contain
+     * campsite names or delivery statistics.
+     *
+     * @param onResult Callback receiving the notification logs.
+     * @param onError Callback reporting a retrieval failure.
+     */
+    fun getAllNotificationLogs(
+        onResult: (List<NotificationLog>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        FirebaseFirestore.getInstance()
+            .collection("sentNotifications")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val logs = snapshot.documents.mapNotNull { doc ->
+
+                    val senderId = doc.getString("senderId")
+                        ?: return@mapNotNull null
+
+                    NotificationLog(
+                        id = doc.id,
+                        senderId = senderId,
+                        type = doc.getString("type") ?: "",
+                        message = doc.getString("message") ?: "",
+                        campsiteName =
+                            doc.getString("campsiteName") ?: "",
+                        sentAt = doc.getLong("sentAt") ?: 0L,
+                        recipientCount =
+                            doc.getLong("recipientCount")?.toInt(),
+                        sentCount =
+                            doc.getLong("sentCount")?.toInt(),
+                        skippedCount =
+                            doc.getLong("skippedCount")?.toInt(),
+                        failedCount =
+                            doc.getLong("failedCount")?.toInt()
+                    )
+                }
+
+                onResult(
+                    logs.sortedByDescending { it.sentAt }
+                )
+            }
+            .addOnFailureListener { error ->
+                onError(
+                    "Could not load notification logs: ${error.message}"
+                )
             }
     }
 

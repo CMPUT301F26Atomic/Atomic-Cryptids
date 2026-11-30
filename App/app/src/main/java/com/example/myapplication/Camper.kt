@@ -171,18 +171,29 @@ class Camper(
             }
     }
 
+    /**
+     * Adds the current camper to a lottery using a Firestore transaction.
+     *
+     * Validates registration dates, draw status, existing membership
+     * and capacity before adding the camper.
+     *
+     * @param campsite The campsite associated with the lottery.
+     * @param onResult Callback reporting success or failure.
+     */
     fun joinLottery(campsite: Campsite, onResult: (String) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
+
         if (user == null) {
             onResult("You are not signed in")
             return
         }
+
         val uid = user.uid
+        val db = FirebaseFirestore.getInstance()
 
         // This block of code was written with help from Claude, prompted with:
         // "How do I find a Firestore document that has a certain value in one of its lists"
         // (followed the outline from joinWaitlist)
-        val db = FirebaseFirestore.getInstance()
         db.collection("lotteries")
             .whereArrayContains("campsiteIds", campsite.id)
             .get()
@@ -192,52 +203,92 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lotteryRef = result.documents[0].reference
 
-                if (!LotteryValidator.isRegistrationOpen(
-                        System.currentTimeMillis(),
-                        lottery.getLong("registrationStartDate"),
-                        lottery.getLong("registrationEndDate"))
-                ) {
-                    onResult("Registration is closed for this lottery")
-                    return@addOnSuccessListener
+                db.runTransaction { transaction ->
+                    val lottery = transaction.get(lotteryRef)
+
+                    check(lottery.exists()) {
+                        "Lottery no longer exists"
+                    }
+
+                    check(lottery.getBoolean("drawCompleted") != true) {
+                        "The draw has already happened"
+                    }
+
+                    check(
+                        LotteryValidator.isRegistrationOpen(
+                            System.currentTimeMillis(),
+                            lottery.getLong("registrationStartDate"),
+                            lottery.getLong("registrationEndDate")
+                        )
+                    ) {
+                        "Registration is closed for this lottery"
+                    }
+
+                    val capacity = lottery.getLong("capacity") ?: 0L
+
+                    val entrants = (lottery.get("entrants") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+
+                    val waitlist = (lottery.get("waitlist") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+
+                    check(uid !in entrants) {
+                        "You are already in the lottery"
+                    }
+
+                    check(uid !in waitlist) {
+                        "You are already on the waiting list"
+                    }
+
+                    check(entrants.size.toLong() < capacity) {
+                        "Lottery is full, join the waiting list"
+                    }
+
+                    transaction.update(
+                        lotteryRef,
+                        "entrants",
+                        FieldValue.arrayUnion(uid)
+                    )
+
+                    Unit
                 }
-
-                val capacity = lottery.getLong("capacity") ?: 0
-                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
-
-                if (uid in entrants) {
-                    onResult("You are already in the lottery")
-                    return@addOnSuccessListener
-                }
-
-                if (entrants.size >= capacity) {
-                    onResult("Lottery is full, join the waiting list")
-                    return@addOnSuccessListener
-                }
-
-                lottery.reference.update("entrants", FieldValue.arrayUnion(uid))
                     .addOnSuccessListener {
                         onResult("Joined lottery")
                     }
                     .addOnFailureListener { error ->
-                        onResult("Could not join: " + error.message)
+                        onResult("Could not join: ${error.message}")
                     }
             }
             .addOnFailureListener { error ->
-                onResult("Could not find lottery: " + error.message)
+                onResult("Could not find lottery: ${error.message}")
             }
     }
 
+    /**
+     * Removes the current camper from a lottery and promotes the first
+     * eligible waitlisted camper in a single Firestore transaction.
+     *
+     * Prevents withdrawal after the lottery has been drawn and ensures
+     * that promotion does not exceed the lottery's capacity.
+     *
+     * @param campsite The campsite associated with the lottery.
+     * @param onResult Callback reporting success or failure.
+     */
     fun leaveLottery(campsite: Campsite, onResult: (String) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
+
         if (user == null) {
             onResult("You are not signed in")
             return
         }
-        val uid = user.uid
 
+        val uid = user.uid
         val db = FirebaseFirestore.getInstance()
+
         db.collection("lotteries")
             .whereArrayContains("campsiteIds", campsite.id)
             .get()
@@ -247,44 +298,113 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lotteryRef = result.documents[0].reference
 
-                if (lottery.getBoolean("drawCompleted") == true) {
-                    onResult("The draw has already happened, you can no longer leave")
-                    return@addOnSuccessListener
+                db.runTransaction { transaction ->
+                    val lottery = transaction.get(lotteryRef)
+
+                    check(lottery.exists()) {
+                        "Lottery no longer exists"
+                    }
+
+                    check(lottery.getBoolean("drawCompleted") != true) {
+                        "The draw has already happened, you can no longer leave"
+                    }
+
+                    val entrants = (lottery.get("entrants") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+                        .distinct()
+                        .toMutableList()
+
+                    val waitlist = (lottery.get("waitlist") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+                        .distinct()
+                        .toMutableList()
+
+                    val capacity = lottery.getLong("capacity") ?: 0L
+
+                    check(uid in entrants) {
+                        "You are not in the lottery"
+                    }
+
+                    entrants.remove(uid)
+                    waitlist.remove(uid)
+
+                    var promotedUid: String? = null
+
+                    if (entrants.size.toLong() < capacity) {
+                        promotedUid = waitlist.firstOrNull {
+                            it !in entrants
+                        }
+
+                        if (promotedUid != null) {
+                            entrants.add(promotedUid)
+                            waitlist.remove(promotedUid)
+                        }
+                    }
+
+                    transaction.update(
+                        lotteryRef,
+                        mapOf(
+                            "entrants" to entrants,
+                            "waitlist" to waitlist
+                        )
+                    )
+
+                    promotedUid
                 }
+                    .addOnSuccessListener { promotedUid ->
+                        if (promotedUid != null) {
+                            Notification.send(
+                                promotedUid,
+                                "system",
+                                "moved",
+                                "A spot opened up! You were moved from " +
+                                        "the waiting list into the lottery for " +
+                                        campsite.getName() + ".",
+                                campsite.getName()
+                            )
+                        }
 
-                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
-                if (uid !in entrants) {
-                    onResult("You are not in the lottery")
-                    return@addOnSuccessListener
-                }
-
-                lottery.reference.update("entrants", FieldValue.arrayRemove(uid))
-                    .addOnSuccessListener {
-                        moveFirstToLottery(campsite)
                         onResult("Left lottery")
                     }
                     .addOnFailureListener { error ->
-                        onResult("Could not leave: " + error.message)
+                        onResult(
+                            "Could not leave: ${error.message}"
+                        )
                     }
             }
             .addOnFailureListener { error ->
-                onResult("Could not find lottery: " + error.message)
+                onResult(
+                    "Could not find lottery: ${error.message}"
+                )
             }
     }
 
+    /**
+     * Adds the current camper to a lottery's waiting list atomically.
+     *
+     * Validates registration dates, draw status, lottery capacity,
+     * waitlist capacity and existing membership within the transaction.
+     *
+     * @param campsite The campsite associated with the lottery.
+     * @param onResult Callback reporting success or failure.
+     */
     fun joinWaitlist(campsite: Campsite, onResult: (String) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
+
         if (user == null) {
             onResult("You are not signed in")
             return
         }
+
         val uid = user.uid
+        val db = FirebaseFirestore.getInstance()
 
         // This block of code was written with help from Claude, prompted with:
         // "How do I find a Firestore document that has a certain value in one of its lists"
-        val db = FirebaseFirestore.getInstance()
         db.collection("lotteries")
             .whereArrayContains("campsiteIds", campsite.id)
             .get()
@@ -294,70 +414,105 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lotteryRef = result.documents[0].reference
 
-                if (!LotteryValidator.isRegistrationOpen(
-                        System.currentTimeMillis(),
-                        lottery.getLong("registrationStartDate"),
-                        lottery.getLong("registrationEndDate"))
-                ) {
-                    onResult("Registration is closed for this lottery")
-                    return@addOnSuccessListener
-                }
-
-                val capacity = lottery.getLong("capacity") ?: 0
-                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
-
-                if (uid in entrants) {
-                    onResult("Could not join waiting list, You are already in the lottery")
-                    return@addOnSuccessListener
-                }
-
-                if (entrants.size < capacity) {
-                    onResult("Lottery is not full, join the lottery instead")
-                    return@addOnSuccessListener
-                }
-
-                val lotteryRef = lottery.reference
                 db.runTransaction { transaction ->
-                    val snap = transaction.get(lotteryRef)
-                    val waitlist = snap.get("waitlist") as? List<*> ?: emptyList<String>()
-                    val waitlistCapacity = snap.getLong("waitlistCapacity")
+                    val lottery = transaction.get(lotteryRef)
 
-                    if (uid in waitlist) {
-                        throw IllegalStateException("You are already on the waiting list")
-                    }
-                    if (waitlistCapacity != null && waitlist.size >= waitlistCapacity) {
-                        throw IllegalStateException("Waiting list is full")
+                    check(lottery.exists()) {
+                        "Lottery no longer exists"
                     }
 
-                    transaction.update(lotteryRef, "waitlist", FieldValue.arrayUnion(uid))
-                    null
+                    check(lottery.getBoolean("drawCompleted") != true) {
+                        "The draw has already happened"
+                    }
+
+                    check(
+                        LotteryValidator.isRegistrationOpen(
+                            System.currentTimeMillis(),
+                            lottery.getLong("registrationStartDate"),
+                            lottery.getLong("registrationEndDate")
+                        )
+                    ) {
+                        "Registration is closed for this lottery"
+                    }
+
+                    val capacity = lottery.getLong("capacity") ?: 0L
+                    val waitlistCapacity = lottery.getLong("waitlistCapacity")
+
+                    val entrants = (lottery.get("entrants") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+
+                    val waitlist = (lottery.get("waitlist") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+
+                    check(uid !in entrants) {
+                        "You are already in the lottery"
+                    }
+
+                    check(uid !in waitlist) {
+                        "You are already on the waiting list"
+                    }
+
+                    check(entrants.size.toLong() >= capacity) {
+                        "Lottery is not full, join the lottery instead"
+                    }
+
+                    check(
+                        waitlistCapacity == null ||
+                                waitlist.size.toLong() < waitlistCapacity
+                    ) {
+                        "Waiting list is full"
+                    }
+
+                    transaction.update(
+                        lotteryRef,
+                        "waitlist",
+                        FieldValue.arrayUnion(uid)
+                    )
+
+                    Unit
                 }
                     .addOnSuccessListener {
                         onResult("Joined waiting list")
                     }
                     .addOnFailureListener { error ->
-                        onResult(error.message ?: "Could not join waiting list")
+                        onResult(
+                            error.message ?: "Could not join waiting list"
+                        )
                     }
             }
             .addOnFailureListener { error ->
-                onResult("Could not find lottery: " + error.message)
+                onResult("Could not find lottery: ${error.message}")
             }
     }
 
+    /**
+     * Removes the current camper from a lottery's waiting list
+     * using a Firestore transaction.
+     *
+     * Ensures the camper is still waitlisted and the draw has
+     * not completed before removing their membership.
+     *
+     * @param campsite The campsite associated with the lottery.
+     * @param onResult Callback reporting success or failure.
+     */
     fun leaveWaitlist(campsite: Campsite, onResult: (String) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
+
         if (user == null) {
             onResult("You are not signed in")
             return
         }
+
         val uid = user.uid
+        val db = FirebaseFirestore.getInstance()
 
         // This block of code was written with help from Claude, prompted with:
         // "How do I find a Firestore document that has a certain value in one of its lists"
         // (followed the outline from joinWaitlist)
-        val db = FirebaseFirestore.getInstance()
         db.collection("lotteries")
             .whereArrayContains("campsiteIds", campsite.id)
             .get()
@@ -367,62 +522,47 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lotteryRef = result.documents[0].reference
 
-                val waitlist = lottery.get("waitlist") as? List<*> ?: emptyList<String>()
-                if (uid !in waitlist) {
-                    onResult("You are not in the waiting list")
-                    return@addOnSuccessListener
+                db.runTransaction { transaction ->
+                    val lottery = transaction.get(lotteryRef)
+
+                    check(lottery.exists()) {
+                        "Lottery no longer exists"
+                    }
+
+                    check(lottery.getBoolean("drawCompleted") != true) {
+                        "The draw has already happened"
+                    }
+
+                    val waitlist = (lottery.get("waitlist") as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<String>()
+
+                    check(uid in waitlist) {
+                        "You are not in the waiting list"
+                    }
+
+                    transaction.update(
+                        lotteryRef,
+                        "waitlist",
+                        FieldValue.arrayRemove(uid)
+                    )
+
+                    Unit
                 }
-
-                lottery.reference.update("waitlist", FieldValue.arrayRemove(uid))
                     .addOnSuccessListener {
                         onResult("Left waiting list")
                     }
                     .addOnFailureListener { error ->
-                        onResult("Could not leave: " + error.message)
+                        onResult("Could not leave: ${error.message}")
                     }
             }
             .addOnFailureListener { error ->
-                onResult("Could not find lottery: " + error.message)
+                onResult("Could not find lottery: ${error.message}")
             }
     }
 
-    /**
-     * Moves the person who joined the waiting list first into the lottery,
-     * and sends them a notification.
-     *
-     * @param campsite the campsite whose lottery has an open spot
-     */
-    fun moveFirstToLottery(campsite: Campsite) {
-        val db = FirebaseFirestore.getInstance()
-        db.collection("lotteries")
-            .whereArrayContains("campsiteIds", campsite.id)
-            .get()
-            .addOnSuccessListener { result ->
-                if (result.isEmpty) {
-                    return@addOnSuccessListener
-                }
-
-                val lottery = result.documents[0]
-
-                val waitlist = lottery.get("waitlist") as? List<*> ?: emptyList<String>()
-
-                if (waitlist.isEmpty()) {
-                    return@addOnSuccessListener
-                }
-
-                val firstInLine = waitlist[0].toString()
-                lottery.reference.update(
-                    "entrants", FieldValue.arrayUnion(firstInLine),
-                    "waitlist", FieldValue.arrayRemove(firstInLine)
-                )
-                    .addOnSuccessListener {
-                        Notification.send(firstInLine, "system", "moved",
-                            "A spot opened up! You were moved from the waiting list into the lottery for " + campsite.getName() + ".")
-                    }
-            }
-    }
 
 
     fun submitReview(
