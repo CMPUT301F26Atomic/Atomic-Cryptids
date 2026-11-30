@@ -91,6 +91,10 @@ fun OwnerCampsiteDetailsScreen(
             )
         }
 
+        CampsiteImageView(
+            campsiteId = campsite.id
+        )
+
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)

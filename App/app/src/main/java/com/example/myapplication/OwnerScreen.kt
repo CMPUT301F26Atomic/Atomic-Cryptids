@@ -60,6 +60,9 @@ fun OwnerScreen(
     var ownedCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
     var isLoadingCampsites by remember { mutableStateOf(true) }
     var campsiteListError by remember { mutableStateOf("") }
+    var selectedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isProcessingImage by remember { mutableStateOf(false) }
+    var isSavingCampsite by remember { mutableStateOf(false) }
 
 
 
@@ -397,7 +400,16 @@ fun OwnerScreen(
                         DatePicker(state = datePickerState)
                     }
                 }
-
+                CampsiteImagePicker(
+                    imageBytes = selectedImageBytes,
+                    onImageChanged = {
+                        selectedImageBytes = it
+                    },
+                    onProcessingChanged = {
+                        isProcessingImage = it
+                    },
+                    enabled = !isSavingCampsite
+                )
                 Button(
                     onClick = {
                         val start = availableStartDate
@@ -430,6 +442,9 @@ fun OwnerScreen(
                             end + 86_400_000L
                         )
                         status = "Saving..."
+                        isSavingCampsite = true
+
+                        val imageToUpload = selectedImageBytes
 
                         user.postCampsite(campsite) { result ->
                             status = result
@@ -445,14 +460,41 @@ fun OwnerScreen(
                                 rules = ""
                                 availableStartDate = null
                                 availableEndDate = null
+                                selectedImageBytes = null
+
+                                if (imageToUpload != null) {
+                                    status = "Uploading campsite image..."
+
+                                    ImageRepository.uploadImage(
+                                        ownerId = campsite.id,
+                                        ownerType = "campsite",
+                                        imageBytes = imageToUpload,
+                                        onSuccess = {
+                                            status = "Campsite and image saved"
+                                            isSavingCampsite = false
+                                        },
+                                        onError = {
+                                            status = "Campsite saved, but $it"
+                                            isSavingCampsite = false
+                                        }
+                                    )
+                                } else {
+                                    isSavingCampsite = false
+                                }
+                            } else {
+                                isSavingCampsite = false
                             }
                         }
                     },
+                    enabled = !isSavingCampsite && !isProcessingImage,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                 ) {
-                    Text("Add campsite")
+                    Text(
+                        if (isSavingCampsite) "Saving..."
+                        else "Add campsite"
+                    )
                 }
 
                 if (status.isNotEmpty()) {

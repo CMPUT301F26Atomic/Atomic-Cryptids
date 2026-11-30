@@ -60,6 +60,14 @@ object ProfileRemovalRepository {
 
                 batch.delete(userRef)
 
+                // Remove the user's uploaded profile image.
+                batch.delete(
+                    db.collection("images")
+                        .document(
+                            ImageRepository.getImageId(uid, "profile")
+                        )
+                )
+
                 // Remove the username registration.
                 val usernameKey = userDoc.getString("usernameKey")
 
@@ -82,6 +90,14 @@ object ProfileRemovalRepository {
 
                         campsites.documents.forEach {
                             batch.delete(it.reference)
+
+                            // Remove the associated campsite image.
+                            batch.delete(
+                                db.collection("images")
+                                    .document(
+                                        ImageRepository.getImageId(it.id, "campsite")
+                                    )
+                            )
                         }
 
                         // Remove lottery associations.

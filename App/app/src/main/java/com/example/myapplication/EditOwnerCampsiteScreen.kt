@@ -72,6 +72,9 @@ fun EditOwnerCampsiteScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
+        CampsiteImageEditor(
+            campsiteId = campsite.id
+        )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
