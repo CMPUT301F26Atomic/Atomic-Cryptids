@@ -1,45 +1,27 @@
 package com.example.myapplication
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.atomiccryptids.campsiteapp.Campsite
 import com.atomiccryptids.campsiteapp.Reservation
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import org.w3c.dom.Text
+import com.google.firebase.firestore.ListenerRegistration
+
 
 //US 02.07.01 View list of active reservations as campsite owner
 //US 02.07.02 View list of past reservations as campsite owner
 //US 02.07.03 View list of cancelled reservations as campsite owner
+//US 02.08.01 Reject reservation
+
+
 
 @Composable
 fun OwnerReservationsScreen(
@@ -47,48 +29,140 @@ fun OwnerReservationsScreen(
     owner: CampsiteOwner,
     onMessageCamper: (Reservation) -> Unit
 ) {
-    val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
-    var items by remember { mutableStateOf<List<Pair<Campsite, List<Reservation>>>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
+    var items by remember(owner.uid) {
+        mutableStateOf<List<Pair<Campsite, List<Reservation>>>>(emptyList())
+    }
+
+    var loaded by remember(owner.uid) { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Active") }
 
-    LaunchedEffect(Unit) {
-        FirebaseFirestore.getInstance().collection("campsites")
-            .whereEqualTo("owner", uid)
+    var pendingRejection by remember {
+        mutableStateOf<Reservation?>(null)
+    }
+
+    var pendingCamperName by remember { mutableStateOf("") }
+    var rejecting by remember { mutableStateOf(false) }
+
+    DisposableEffect(owner.uid) {
+        var active = true
+        val listeners = mutableListOf<ListenerRegistration>()
+
+        FirebaseFirestore.getInstance()
+            .collection("campsites")
+            .whereEqualTo("owner", owner.uid)
             .get()
-            .addOnSuccessListener { snap ->
-                val campsites = snap.documents.mapNotNull { Campsite.fromDoc(it) }
-                if (campsites.isEmpty()) {
-                    items = emptyList()
-                    loaded = true
-                    return@addOnSuccessListener
+            .addOnSuccessListener { snapshot ->
+                if (!active) return@addOnSuccessListener
+
+                val campsites = snapshot.documents
+                    .mapNotNull { Campsite.fromDoc(it) }
+                    .sortedBy { it.getName() }
+
+                items = campsites.map {
+                    it to emptyList<Reservation>()
                 }
-                val results = mutableListOf<Pair<Campsite, List<Reservation>>>()
-                var remaining = campsites.size
+
+                if (campsites.isEmpty()) {
+                    loaded = true
+                }
+
+                val awaitingFirstResult = campsites
+                    .map { it.id }
+                    .toMutableSet()
+
                 campsites.forEach { campsite ->
-                    Reservation.fetchAllForCampsite(
-                        campsite.id,
-                        { reservations ->
-                            results.add(campsite to reservations)
-                            remaining--
-                            if (remaining == 0) {
-                                items = results.sortedBy { it.first.getName() }
-                                loaded = true
+                    val listener = Reservation.observe(
+                        field = "campsiteId",
+                        value = campsite.id,
+                        onResult = { reservations ->
+                            if (active) {
+                                items = items.map { entry ->
+                                    if (entry.first.id == campsite.id) {
+                                        campsite to reservations
+                                    } else {
+                                        entry
+                                    }
+                                }
+
+                                awaitingFirstResult.remove(campsite.id)
+                                loaded = awaitingFirstResult.isEmpty()
                             }
                         },
-                        { error ->
-                            status = error
-                            remaining--
-                            if (remaining == 0) {
-                                items = results.sortedBy { it.first.getName() }
-                                loaded = true
+                        onError = { error ->
+                            if (active) {
+                                status = error
+                                awaitingFirstResult.remove(campsite.id)
+                                loaded = awaitingFirstResult.isEmpty()
                             }
-                        },
+                        }
                     )
+
+                    listeners.add(listener)
                 }
             }
-            .addOnFailureListener { status = "Error: ${it.message}" }
+            .addOnFailureListener {
+                if (active) {
+                    status = "Error: ${it.message}"
+                    loaded = true
+                }
+            }
+
+        onDispose {
+            active = false
+            listeners.forEach { it.remove() }
+        }
+    }
+
+    pendingRejection?.let { reservation ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!rejecting) pendingRejection = null
+            },
+            title = {
+                Text("Reject reservation?")
+            },
+            text = {
+                Text(
+                    "${reservation.campsiteName}\n" +
+                            "Camper: $pendingCamperName\n" +
+                            "${formatUtcDate(reservation.startDateMillis)} – " +
+                            "${formatUtcDate(reservation.endDateMillis)}\n\n" +
+                            "The camper will receive a message and these dates " +
+                            "will become available."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !rejecting,
+                    onClick = {
+                        rejecting = true
+                        status = ""
+
+                        owner.rejectReservation(reservation.id) { result ->
+                            rejecting = false
+                            status = result
+                            pendingRejection = null
+                        }
+                    }
+                ) {
+                    Text(
+                        if (rejecting) "Rejecting..."
+                        else "Reject reservation"
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !rejecting,
+                    onClick = {
+                        pendingRejection = null
+                    }
+                ) {
+                    Text("Keep reservation")
+                }
+            }
+        )
     }
 
     Column(
@@ -107,161 +181,178 @@ fun OwnerReservationsScreen(
 
         Text(
             text = "Campsite reservations",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Text(
-            text = "View reservations across your campsites.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground
+            style = MaterialTheme.typography.headlineLarge
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Active", "Past", "Cancelled").forEach { tab ->
+            listOf("Active", "Past", "Cancelled", "Rejected").forEach { tab ->
                 if (filter == tab) {
-                    Button(onClick = { filter = tab }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { filter = tab }) {
                         Text(tab)
                     }
                 } else {
-                    OutlinedButton(onClick = { filter = tab }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { filter = tab }) {
                         Text(tab)
                     }
                 }
             }
         }
 
-        if (loaded && items.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "You have no campsites yet.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+        if (status.isNotBlank()) {
+            Text(
+                text = status,
+                color = if (status.startsWith("Error:")) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
                 }
-            }
+            )
+        }
+
+        if (!loaded) {
+            Text("Loading reservations...")
+        } else if (items.isEmpty()) {
+            Text("You have no campsites yet.")
         }
 
         val now = System.currentTimeMillis()
+
         items.forEach { (campsite, reservations) ->
-            val shown = reservations.filter {
+            val shown = reservations.filter { reservation ->
                 when (filter) {
-                    "Past" -> it.endDateMillis <= now && it.status != Reservation.Status.CANCELLED
-                    "Cancelled" -> it.status == Reservation.Status.CANCELLED
-                    else -> it.status == Reservation.Status.ACTIVE && it.endDateMillis > now
+                    "Past" ->
+                        reservation.endDateMillis <= now &&
+                                reservation.status in listOf(
+                            Reservation.Status.ACTIVE,
+                            Reservation.Status.COMPLETED
+                        )
+
+                    "Cancelled" ->
+                        reservation.status == Reservation.Status.CANCELLED
+
+                    "Rejected" ->
+                        reservation.status == Reservation.Status.REJECTED
+
+                    else ->
+                        reservation.isActive() &&
+                                reservation.endDateMillis > now
                 }
             }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
+
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = campsite.getName(),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.titleLarge
                     )
 
                     HorizontalDivider()
 
-                    if (shown.isEmpty()) {
-                        Text(
-                            text = "No ${filter.lowercase()} reservations.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                    if (loaded && shown.isEmpty()) {
+                        Text("No ${filter.lowercase()} reservations.")
                     }
 
-                    shown.forEach {
-                        var camperUsername by remember(it.userId) {
-                            mutableStateOf("Loading...")
-                        }
-
-                        LaunchedEffect(it.userId) {
-                            FirebaseFirestore.getInstance()
-                                .collection("users")
-                                .document(it.userId)
-                                .get()
-                                .addOnSuccessListener { document ->
-                                    camperUsername =
-                                        document.getString("username") ?: "Unknown camper"
+                    shown.forEach { reservation ->
+                        key(reservation.id) {
+                            OwnerReservationRow(
+                                reservation = reservation,
+                                rejecting = rejecting,
+                                onMessage = {
+                                    onMessageCamper(reservation)
+                                },
+                                onReject = { camperName ->
+                                    pendingCamperName = camperName
+                                    pendingRejection = reservation
                                 }
-                                .addOnFailureListener {
-                                    camperUsername = "Unknown camper"
-                                }
-                        }
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                contentColor = MaterialTheme.colorScheme.onBackground
                             )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "${formatUtcDate(it.startDateMillis)} - ${formatUtcDate(it.endDateMillis)}",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-
-                                Text(
-                                    text = if (it.status == Reservation.Status.CANCELLED)
-                                        "Cancelled by camper: $camperUsername"
-                                    else "Camper: $camperUsername",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-
-                                if (
-                                    it.status == Reservation.Status.ACTIVE &&
-                                    it.endDateMillis > System.currentTimeMillis()
-                                ) {
-                                    Button(
-                                        onClick = { onMessageCamper(it) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Message camper")
-                                    }
-                                }
-                            }
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        if (status.isNotEmpty()) {
+@Composable
+private fun OwnerReservationRow(
+    reservation: Reservation,
+    rejecting: Boolean,
+    onMessage: () -> Unit,
+    onReject: (String) -> Unit
+) {
+    var camperUsername by remember(reservation.userId) {
+        mutableStateOf(reservation.userId)
+    }
+
+    DisposableEffect(reservation.userId) {
+        var active = true
+
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(reservation.userId)
+            .get()
+            .addOnSuccessListener { document ->
+                if (active) {
+                    camperUsername = document.getString("username")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: reservation.userId
+                }
+            }
+
+        onDispose {
+            active = false
+        }
+    }
+
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = status,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                text = "${formatUtcDate(reservation.startDateMillis)} – " +
+                        formatUtcDate(reservation.endDateMillis),
+                style = MaterialTheme.typography.titleMedium
             )
+
+            Text("Camper: $camperUsername")
+
+            Text(
+                "Status: ${
+                    reservation.status.name.lowercase()
+                        .replaceFirstChar { it.uppercase() }
+                }"
+            )
+
+            if (reservation.canBeRejected(System.currentTimeMillis())) {
+                OutlinedButton(
+                    enabled = !rejecting,
+                    onClick = { onReject(camperUsername) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reject reservation")
+                }
+            }
+
+            if (
+                reservation.isActive() &&
+                reservation.endDateMillis > System.currentTimeMillis()
+            ) {
+                Button(
+                    onClick = onMessage,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Message camper")
+                }
+            }
         }
     }
 }

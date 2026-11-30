@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.atomiccryptids.campsiteapp.Reservation
 import com.google.firebase.auth.FirebaseAuth
+import androidx.compose.runtime.DisposableEffect
 
 //US 01.06.01 View list of active reservations
 //US 01.07.01 Cancel reservation
@@ -51,7 +52,6 @@ fun MyReservationsScreen(
     var reservations by remember { mutableStateOf<List<Reservation>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var refresh by remember { mutableIntStateOf(0) }
     var pendingCancel by remember { mutableStateOf<Reservation?>(null) }
 
     val context = LocalContext.current
@@ -78,12 +78,26 @@ fun MyReservationsScreen(
         pendingCsv = null
     }
 
-    LaunchedEffect(refresh) {
-        Reservation.fetchActiveForUser(
-            uid,
-            { reservations = it; loaded = true },
-            { status = it },
+    DisposableEffect(uid) {
+        val listener = Reservation.observe(
+            field = "userId",
+            value = uid,
+            onResult = { all ->
+                reservations = all.filter {
+                    it.isActive() &&
+                            it.endDateMillis > System.currentTimeMillis()
+                }
+                loaded = true
+            },
+            onError = {
+                status = it
+                loaded = true
+            }
         )
+
+        onDispose {
+            listener.remove()
+        }
     }
 
 
@@ -239,7 +253,7 @@ fun MyReservationsScreen(
 
                         if (result == "Cancelled") {
                             cancelledReservation = reservation
-                            refresh++
+
                         }
                     }
                     pendingCancel = null
