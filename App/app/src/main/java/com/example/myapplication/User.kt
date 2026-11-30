@@ -1,6 +1,7 @@
 package com.atomiccryptids.campsiteapp
 
 import android.util.Log
+import com.example.myapplication.ImageRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -52,10 +53,29 @@ interface User {
         I am too tired and it's late. I'll fix this part later
          */
     }
+    /**
+     * Deletes the authenticated user's profile and associated
+     * uploaded profile image using an atomic Firestore batch.
+     */
     fun deleteProfile() {
         if (FirebaseAuth.getInstance().currentUser?.uid != uid) return
-        FirebaseFirestore.getInstance().collection("users").document(uid)
-            .delete()
-            .addOnFailureListener { Log.e("User", "deleteProfile failed", it) }
+
+        val db = FirebaseFirestore.getInstance()
+        val batch = db.batch()
+
+        batch.delete(
+            db.collection("users").document(uid)
+        )
+
+        batch.delete(
+            db.collection("images").document(
+                ImageRepository.getImageId(uid, "profile")
+            )
+        )
+
+        batch.commit()
+            .addOnFailureListener {
+                Log.e("User", "deleteProfile failed", it)
+            }
     }
 }

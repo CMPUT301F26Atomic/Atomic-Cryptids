@@ -9,8 +9,8 @@ import kotlin.random.Random
  * on drawCompleted keeps the process atomic, so concurrent devices can never
  * draw the same lottery multiple times.
  *
- * TODO: Need to confirm whether both waitlist and littery list have same weight
- * for drawing lottery or we draw from only one or both but with a probability weight.
+ * Only people in the lottery's entrants list are drawn
+ * People on the waiting list are not part of the draw
  */
 object LotteryDraw {
 
@@ -78,9 +78,7 @@ object LotteryDraw {
                         }
                         val entrants = (fresh.get("entrants") as? List<*>)
                             .orEmpty().filterIsInstance<String>()
-                        val waitlist = (fresh.get("waitlist") as? List<*>)
-                            .orEmpty().filterIsInstance<String>()
-                        val pool = (entrants + waitlist).distinct()
+                        val pool = entrants.distinct()
                         val winnersCount = (fresh.getLong("numberOfWinners") ?: 0L).toInt()
 
                         val winners = pickWinners(pool, winnersCount)
@@ -101,9 +99,9 @@ object LotteryDraw {
                         getCampsiteNames(campsiteIds) { campsiteNames ->
                             for (uid in lotteryPool) {
                                 if (uid in lotteryWinners) {
-                                    Notification.send(uid, "win", "You won the lottery for $campsiteNames! You can now reserve your campsite.")
+                                    Notification.send(uid, "system", "win", "You won the lottery for $campsiteNames! You can now reserve your campsite.")
                                 } else {
-                                    Notification.send(uid, "lose", "You were not selected in the lottery for $campsiteNames.")
+                                    Notification.send(uid, "system", "lose", "You were not selected in the lottery for $campsiteNames.")
                                 }
                             }
                         }

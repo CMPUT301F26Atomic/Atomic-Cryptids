@@ -8,39 +8,85 @@ import com.google.firebase.firestore.FirebaseFirestore
  * @param message the text the camper will see
  * @param type "win" or "lose"
  * @param sentAt the time it was sent in milliseconds
+ * @param campsiteName the campsite the owner sent it from
  */
 data class NotificationItem(
     val id: String,
     val camperId: String,
     val message: String,
     val type: String,
-    val sentAt: Long
+    val sentAt: Long,
+    val campsiteName: String
 )
-
+/**
+ * Represents the outcome of a notification delivery attempt.
+ */
+enum class DeliveryResult {
+    SENT,
+    SKIPPED,
+    FAILED
+}
 /**
  * Saves and loads notifications using the "notifications" collection in Firestore.
  */
 object Notification {
 
     /**
-     * Saves one notification for one camper.
+     * Sends a notification to a camper if their notification
+     * preferences allow it.
      *
-     * @param uid the uid of the camper who gets the notification
-     * @param type "win" or "lose"
-     * @param message the text the camper will see
+     * @param uid The recipient's UID.
+     * @param senderId The sender's UID, or "system".
+     * @param type The notification category.
+     * @param message The notification content.
+     * @param campsiteName The associated campsite name.
+     * @param onResult Callback reporting the delivery outcome.
      */
-    fun send(uid: String, type: String, message: String) {
+    fun send(
+        uid: String,
+        senderId: String,
+        type: String,
+        message: String,
+        campsiteName: String = "",
+        onResult: (DeliveryResult) -> Unit = {}
+    ) {
         val db = FirebaseFirestore.getInstance()
 
-        val notificationData = hashMapOf(
-            "uid" to uid,
-            "type" to type,
-            "message" to message,
-            "sentAt" to System.currentTimeMillis()
-        )
+        db.collection("users").document(uid)
+            .get()
+            .addOnSuccessListener { userDoc ->
 
-        db.collection("notifications")
-            .add(notificationData)
+                if (!userDoc.exists()) {
+                    onResult(DeliveryResult.FAILED)
+                    return@addOnSuccessListener
+                }
+
+                if (userDoc.getBoolean("notifications") == false) {
+                    onResult(DeliveryResult.SKIPPED)
+                    return@addOnSuccessListener
+                }
+
+                val notificationData = hashMapOf(
+                    "uid" to uid,
+                    "senderId" to senderId,
+                    "type" to type,
+                    "message" to message,
+                    "campsiteName" to campsiteName,
+                    "sentAt" to System.currentTimeMillis()
+                )
+
+                db.collection("notifications")
+                    .add(notificationData)
+                    .addOnSuccessListener {
+                        onResult(DeliveryResult.SENT)
+                    }
+                    .addOnFailureListener {
+                        onResult(DeliveryResult.FAILED)
+                    }
+            }
+            .addOnFailureListener {
+                onResult(DeliveryResult.FAILED)
+            }
     }
 
     /**
@@ -65,8 +111,9 @@ object Notification {
                     val message = doc.getString("message") ?: ""
                     val type = doc.getString("type") ?: ""
                     val sentAt = doc.getLong("sentAt") ?: 0L
+                    val campsiteName = doc.getString("campsiteName") ?: ""
 
-                    val notification = NotificationItem(id, camperId, message, type, sentAt)
+                    val notification = NotificationItem(id, camperId, message, type, sentAt, campsiteName)
                     notifications.add(notification)
                 }
 
@@ -77,4 +124,89 @@ object Notification {
                 onError("Could not load notifications: " + error.message)
             }
     }
+
+    /**
+     * Retrieves all owner broadcast notification logs for
+     * administrative review, ordered from newest to oldest.
+     *
+     * Supports older notification records that do not contain
+     * campsite names or delivery statistics.
+     *
+     * @param onResult Callback receiving the notification logs.
+     * @param onError Callback reporting a retrieval failure.
+     */
+    fun getAllNotificationLogs(
+        onResult: (List<NotificationLog>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        FirebaseFirestore.getInstance()
+            .collection("sentNotifications")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val logs = snapshot.documents.mapNotNull { doc ->
+
+                    val senderId = doc.getString("senderId")
+                        ?: return@mapNotNull null
+
+                    NotificationLog(
+                        id = doc.id,
+                        senderId = senderId,
+                        type = doc.getString("type") ?: "",
+                        message = doc.getString("message") ?: "",
+                        campsiteName =
+                            doc.getString("campsiteName") ?: "",
+                        sentAt = doc.getLong("sentAt") ?: 0L,
+                        recipientCount =
+                            doc.getLong("recipientCount")?.toInt(),
+                        sentCount =
+                            doc.getLong("sentCount")?.toInt(),
+                        skippedCount =
+                            doc.getLong("skippedCount")?.toInt(),
+                        failedCount =
+                            doc.getLong("failedCount")?.toInt()
+                    )
+                }
+
+                onResult(
+                    logs.sortedByDescending { it.sentAt }
+                )
+            }
+            .addOnFailureListener { error ->
+                onError(
+                    "Could not load notification logs: ${error.message}"
+                )
+            }
+    }
+
+    /**
+     * Loads every notification an owner sends, with the newest one first.
+     *
+     * @param senderId the uid of the owner
+     * @param onResult called with the list of sent notifications
+     * @param onError called with an error message if loading fails
+     */
+    fun getSentNotifications(senderId: String, onResult: (List<NotificationItem>) -> Unit, onError: (String) -> Unit) {
+        val db = FirebaseFirestore.getInstance()
+
+        db.collection("sentNotifications")
+            .whereEqualTo("senderId", senderId)
+            .get()
+            .addOnSuccessListener { result ->
+                val sentNotifications = mutableListOf<NotificationItem>()
+
+                for (doc in result.documents) {
+                    val message = doc.getString("message") ?: ""
+                    val type = doc.getString("type") ?: ""
+                    val sentAt = doc.getLong("sentAt") ?: 0L
+                    val campsiteName = doc.getString("campsiteName") ?: ""
+                    sentNotifications.add(NotificationItem(doc.id, "", message, type, sentAt, campsiteName))
+                }
+
+                onResult(sentNotifications.sortedByDescending { notification -> notification.sentAt })
+            }
+            .addOnFailureListener { error ->
+                onError("Could not load sent notifications: " + error.message)
+            }
+    }
+
 }

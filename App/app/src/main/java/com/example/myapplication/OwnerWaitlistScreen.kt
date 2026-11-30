@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.atomiccryptids.campsiteapp.Campsite
 
 /**
- * US 02.09.01 Shows the people on the waiting list for a campsite's lottery.
+ * Shows the people on the waiting list for a campsite's lottery.
  * The list is loaded when the screen opens.
  *
  * @param campsite The campsite whose lottery waiting list is shown.
@@ -32,7 +32,11 @@ fun OwnerWaitlistScreen(
     onBack: () -> Unit
 ) {
     var waitlist by remember { mutableStateOf<List<String>>(emptyList()) }
+    var usernames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var waitlistStatus by remember { mutableStateOf("") }
+    var notificationMessage by remember { mutableStateOf("") }
+    var sendStatus by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
 
     LaunchedEffect(campsite.id) {
         owner.getWaitlist(
@@ -40,6 +44,12 @@ fun OwnerWaitlistScreen(
             { waitlist = it },
             { waitlistStatus = it },
         )
+    }
+
+    LaunchedEffect(waitlist) {
+        owner.getUsernames(waitlist) {
+            usernames = it
+        }
     }
 
     Column(
@@ -112,6 +122,71 @@ fun OwnerWaitlistScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
+                    text = "Notify Waiting List",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                OutlinedTextField(
+                    value = notificationMessage,
+                    onValueChange = { notificationMessage = it },
+                    label = { Text("Message") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        isSending = true
+                        sendStatus = ""
+
+                        owner.sendNotification(
+                            waitlist,
+                            "waitlist",
+                            notificationMessage,
+                            campsite.getName()
+                        ) { result ->
+                            sendStatus = result
+                            isSending = false
+
+                            if (result.startsWith("Sent:")) {
+                                notificationMessage = ""
+                            }
+                        }
+                    },
+                    enabled = !isSending &&
+                            notificationMessage.isNotBlank() &&
+                            waitlist.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (isSending) "Sending..."
+                        else "Send Notification"
+                    )
+                }
+
+                if (sendStatus.isNotEmpty()) {
+                    Text(
+                        text = sendStatus,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
                     text = "Participants",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary
@@ -134,7 +209,7 @@ fun OwnerWaitlistScreen(
                         )
                     ) {
                         Text(
-                            text = uid,
+                            text = usernames[uid] ?: uid,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(12.dp)
                         )

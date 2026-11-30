@@ -265,4 +265,158 @@ class CampsiteOwner(
         )
     }
 
+    fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
+
+        val db = FirebaseFirestore.getInstance()
+        db.collection("lotteries")
+            .whereArrayContains("campsiteIds", campsite.id)
+            .get()
+            .addOnSuccessListener { result ->
+                if (result.isEmpty) {
+                    onError("This campsite has no lottery")
+                    return@addOnSuccessListener
+                }
+
+                val lottery = result.documents[0]
+                val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
+                onResult(entrants.map { it.toString() })
+            }
+            .addOnFailureListener { error ->
+                onError("Could not find lottery: " + error.message)
+            }
+    }
+    /**
+     * Resolves participant UIDs to their usernames.
+     *
+     * @param userIds The participant UIDs.
+     * @param onResult Callback receiving a map of UIDs to usernames.
+     *
+     * The following function was written with assistance from OpenAI ChatGPT when prompted with:
+     *
+     * "Please assist in creating a function to retrieve usernames based on UID"
+     */
+    fun getUsernames(
+        userIds: List<String>,
+        onResult: (Map<String, String>) -> Unit
+    ) {
+        val ids = userIds.distinct()
+        val usernames = mutableMapOf<String, String>()
+
+        if (ids.isEmpty()) {
+            onResult(emptyMap())
+            return
+        }
+
+        val db = FirebaseFirestore.getInstance()
+
+        for (uid in ids) {
+            db.collection("users")
+                .document(uid)
+                .get()
+                .addOnCompleteListener { task ->
+                    usernames[uid] = if (task.isSuccessful) {
+                        val doc = task.result
+
+                        if (doc.exists()) {
+                            doc.getString("username") ?: uid
+                        } else {
+                            "Deleted user"
+                        }
+                    } else {
+                        uid
+                    }
+
+                    if (usernames.size == ids.size) {
+                        onResult(usernames.toMap())
+                    }
+                }
+        }
+    }
+
+
+    /**
+     * Sends a notification to a group of campers and records
+     * the delivery results in the owner's notification history.
+     *
+     * @param receivers The UIDs of the intended recipients.
+     * @param type The recipient group, either entrants or waitlist.
+     * @param message The notification content.
+     * @param campsiteName The associated campsite name.
+     * @param onResult Callback reporting delivery and logging results.
+     */
+    fun sendNotification(
+        receivers: List<String>,
+        type: String,
+        message: String,
+        campsiteName: String,
+        onResult: (String) -> Unit
+    ) {
+        if (message.isBlank()) {
+            onResult("Please write a message first")
+            return
+        }
+
+        val recipients = receivers
+            .filter { it.isNotBlank() }
+            .distinct()
+
+        if (recipients.isEmpty()) {
+            onResult("There is no one to send it to")
+            return
+        }
+
+        var sent = 0
+        var skipped = 0
+        var failed = 0
+        var remaining = recipients.size
+
+        for (camperUid in recipients) {
+            Notification.send(
+                uid = camperUid,
+                senderId = uid,
+                type = type,
+                message = message.trim(),
+                campsiteName = campsiteName,
+                onResult = { result ->
+
+                    when (result) {
+                        DeliveryResult.SENT -> sent++
+                        DeliveryResult.SKIPPED -> skipped++
+                        DeliveryResult.FAILED -> failed++
+                    }
+
+                    remaining--
+
+                    if (remaining == 0) {
+                        val sentData = hashMapOf(
+                            "senderId" to uid,
+                            "type" to type,
+                            "message" to message.trim(),
+                            "campsiteName" to campsiteName,
+                            "sentAt" to System.currentTimeMillis(),
+                            "recipientCount" to recipients.size,
+                            "sentCount" to sent,
+                            "skippedCount" to skipped,
+                            "failedCount" to failed
+                        )
+
+                        val summary = "Sent: $sent | " +
+                                "Opted out: $skipped | Failed: $failed"
+
+                        FirebaseFirestore.getInstance()
+                            .collection("sentNotifications")
+                            .add(sentData)
+                            .addOnSuccessListener {
+                                onResult(summary)
+                            }
+                            .addOnFailureListener {
+                                onResult(
+                                    "$summary. Could not save notification history."
+                                )
+                            }
+                    }
+                }
+            )
+        }
+    }
 }
