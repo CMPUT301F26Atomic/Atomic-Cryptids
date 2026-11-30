@@ -1,19 +1,16 @@
 package com.example.myapplication
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.atomiccryptids.campsiteapp.Campsite
-import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.Alignment
 
 /**
  * UI screen for lotteries
@@ -22,479 +19,928 @@ import androidx.compose.ui.Alignment
  * @param onBack function triggered to navigate back to previous screen
  */
 @Composable
-fun LotteryScreen(ownerUid: String, onBack: () -> Unit = {}) {
-    var allCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) } //list of campsites for dropdown
-    var selectedCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) } //specific campsite used in current lottery
-    var existingLotteryId by remember { mutableStateOf<String?>(null) } //if null make new lottery, if not edit existing
-    var winnersInput by remember { mutableStateOf("") } //num of winners
-    var capacityInput by remember { mutableStateOf("") } //max people in the lottery
-    var waitlistCapacityInput by remember { mutableStateOf("") }
+fun LotteryScreen(
+    ownerUid: String,
+    onBack: () -> Unit = {}
+) {
+    var allCampsites by remember(ownerUid) {
+        mutableStateOf<List<Campsite>>(emptyList())
+    } //list of campsites for dropdown
+
+    var lotteries by remember(ownerUid) {
+        mutableStateOf<List<DocumentSnapshot>>(emptyList())
+    }
+
+    var sitesLoaded by remember(ownerUid) {
+        mutableStateOf(false)
+    }
+
+    var lotteriesLoaded by remember(ownerUid) {
+        mutableStateOf(false)
+    }
+
+    var tab by remember { mutableStateOf("My lotteries") }
     var status by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(false) }
-    var regStartDateMillis by remember { mutableStateOf<Long?>(null) } //registration window open
-    var regEndDateMillis by remember { mutableStateOf<Long?>(null) } //registration window close
-    var showRegPicker by remember { mutableStateOf(false) }
-    var isConfirming by remember { mutableStateOf(false) }
-    var drawCompleted by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    //if null make new lottery, if not edit existing
+    // Creation now uses its own tab; this state identifies a settings edit.
+    var editing by remember {
+        mutableStateOf<DocumentSnapshot?>(null)
+    }
+
+    var editingDates by remember {
+        mutableStateOf<DocumentSnapshot?>(null)
+    }
+
+    var removing by remember {
+        mutableStateOf<Pair<String, Campsite>?>(null)
+    }
 
     val db = FirebaseFirestore.getInstance()
 
     // fetch campsite
-    LaunchedEffect(ownerUid) {
-        db.collection("campsites")
-            .whereEqualTo("owner", ownerUid).get() //only use campsites belonging to user
-            .addOnSuccessListener { snapshot ->
-                allCampsites = snapshot.documents.mapNotNull { doc -> //loop through all elements returned by firebase, skip all null values
-                    val rawName = doc.getString("name") ?: ""
-                    val cleanName = rawName.trim() //remove whitespace and other bullshit
-                    if (cleanName.isBlank()) return@mapNotNull null //reject campsite without name
-                    val cap = doc.getLong("capacity")?.toInt() ?: 0
-                    val occ = doc.getLong("occupancy")?.toInt() ?: 0
-                    Campsite(id = doc.id, capacity = cap, name = cleanName, owner = doc.getString("owner") ?: "", description = doc.getString("description") ?: "", location = doc.getString("location") ?: "", occupancy = occ)
+    DisposableEffect(ownerUid) {
+        val campsiteListener = db.collection("campsites")
+            .whereEqualTo("owner", ownerUid) //only use campsites belonging to user
+            .addSnapshotListener { snapshot, error ->
+                sitesLoaded = true
+
+                if (error != null) {
+                    status = "Error: ${error.message}"
+                } else if (snapshot != null) {
+                    allCampsites = snapshot.documents.mapNotNull { doc ->
+                        //loop through all elements returned by firebase, skip all null values
+                        val rawName = doc.getString("name") ?: ""
+                        val cleanName = rawName.trim() //remove whitespace and other bullshit
+                        if (cleanName.isBlank()) return@mapNotNull null //reject campsite without name
+
+                        Campsite.fromDoc(doc)
+                    }
                 }
             }
+
+        // Load all lotteries so owners can discover and join shared lotteries.
+        val lotteryListener = db.collection("lotteries")
+            .addSnapshotListener { snapshot, error ->
+                lotteriesLoaded = true
+
+                if (error != null) {
+                    status = "Error: ${error.message}"
+                } else if (snapshot != null) {
+                    lotteries = snapshot.documents.sortedBy {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+                }
+            }
+
+        onDispose {
+            campsiteListener.remove()
+            lotteryListener.remove()
+        }
+    }
+
+    // check if editing
+    editing?.let { lottery ->
+        LotterySettingsDialog(
+            lottery = lottery,
+            busy = busy,
+            onDismiss = {
+                if (!busy) editing = null
+            },
+            onSave = { winners, capacity, waitlist ->
+                busy = true
+                status = ""
+
+                SharedLotteryRepository.updateSettings(
+                    ownerUid = ownerUid,
+                    lotteryId = lottery.id,
+                    winners = winners,
+                    capacity = capacity,
+                    waitlistCapacity = waitlist
+                ) { result ->
+                    status = result
+                    busy = false
+
+                    if (!result.startsWith("Error:")) {
+                        editing = null
+                    }
+                }
+            }
+        )
+    }
+
+    // Only the original creator can open this from the lottery card.
+    // The repository checks ownership again before saving.
+    editingDates?.let { lottery ->
+        EditLotteryDatesDialog(
+            lottery = lottery,
+            busy = busy,
+            onDismiss = {
+                if (!busy) editingDates = null
+            },
+            onSave = { start, end ->
+                busy = true
+                status = ""
+
+                SharedLotteryRepository.updateDates(
+                    ownerUid = ownerUid,
+                    lotteryId = lottery.id,
+                    start = start,
+                    end = end
+                ) { result ->
+                    status = result
+                    busy = false
+
+                    if (!result.startsWith("Error:")) {
+                        editingDates = null
+                    }
+                }
+            }
+        )
+    }
+
+    removing?.let { (lotteryId, campsite) ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!busy) removing = null
+            },
+            title = {
+                Text("Remove your campsite?")
+            },
+            text = {
+                Text(
+                    "Remove ${campsite.getName()} from this lottery? " +
+                            "Other owners' campsites, entrants and draw " +
+                            "settings will stay in place."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        status = ""
+
+                        SharedLotteryRepository.changeCampsite(
+                            ownerUid = ownerUid,
+                            lotteryId = lotteryId,
+                            campsiteId = campsite.id,
+                            add = false
+                        ) { result ->
+                            status = result
+                            busy = false
+                            removing = null
+                        }
+                    }
+                ) {
+                    Text(
+                        if (busy) "Removing..."
+                        else "Remove campsite"
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = { removing = null }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     //UI
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) {
             Text("Back")
         }
 
         Text(
-            text = "Create / Edit Lottery",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.primary
+            text = "Campsite lotteries",
+            style = MaterialTheme.typography.headlineLarge
         )
 
         Text(
-            text = "Configure and manage your campsite lotteries.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground
+            "List your campsites alongside campsites " +
+                    "from other owners in one shared draw."
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Campsites",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
+            listOf(
+                "My lotteries",
+                "Join a lottery",
+                "Create lottery"
+            ).forEach { label ->
+                FilterChip(
+                    selected = tab == label,
+                    enabled = !busy,
+                    onClick = {
+                        tab = label
+                        status = ""
+                    },
+                    label = {
+                        Text(label)
+                    }
                 )
-
-                // dropdown menu
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { expanded = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Add Campsite to Lottery")
-                            Text("▾")
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        modifier = Modifier.heightIn(max = 280.dp),
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        allCampsites.forEach { campsite ->
-                            DropdownMenuItem(
-                                text = { Text(campsite.getName()) },
-                                onClick = {
-                                    expanded = false
-                                    isConfirming = false
-                                    status = ""
-                                    if (!selectedCampsites.any { it.id == campsite.id }) {
-                                        selectedCampsites = selectedCampsites + campsite
-
-                                        // check if editing
-                                        db.collection("lotteries")
-                                            .whereArrayContains("campsiteIds", campsite.id).get()
-                                            .addOnSuccessListener { snap ->
-                                                if (!snap.isEmpty) {
-                                                    val lot = snap.documents[0]
-                                                    existingLotteryId = lot.id
-                                                    drawCompleted = lot.getBoolean("drawCompleted") ?: false
-                                                    winnersInput = lot.getLong("numberOfWinners")?.toString() ?: ""
-                                                    regStartDateMillis = lot.getLong("registrationStartDate")
-                                                    regEndDateMillis = lot.getLong("registrationEndDate")
-                                                    capacityInput = lot.getLong("capacity")?.toString() ?: ""
-                                                    waitlistCapacityInput = lot.getLong("waitlistCapacity")?.toString() ?: ""
-
-                                                    status = "Editing existing lottery"
-                                                    val lotteryCampsiteIds = lot.get("campsiteIds") as? List<String> ?: emptyList()
-                                                    val associatedCampsites = allCampsites.filter { it.id in lotteryCampsiteIds }
-                                                    selectedCampsites = (selectedCampsites + associatedCampsites).distinctBy { it.id }
-                                                }
-                                            }
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Text(
-                    text = "Selected Campsites:",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                selectedCampsites.forEach { campsite ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            contentColor = MaterialTheme.colorScheme.onBackground
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = campsite.getName(),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-
-                            Button(
-                                onClick = {
-                                    if (drawCompleted && existingLotteryId != null) {
-                                        status = "This lottery has already been drawn and cannot be modified."
-                                        return@Button
-                                    }
-                                    isConfirming = false
-                                    selectedCampsites = selectedCampsites.filter { it.id != campsite.id }
-                                    if (selectedCampsites.isEmpty() && existingLotteryId != null) {
-                                        db.collection("lotteries").document(existingLotteryId!!)
-                                            .delete()
-                                            .addOnSuccessListener {
-                                                existingLotteryId = null
-                                                winnersInput = ""
-                                                waitlistCapacityInput = ""
-                                                regStartDateMillis = null
-                                                regEndDateMillis = null
-                                                capacityInput = ""
-                                                waitlistCapacityInput = ""
-                                                status = "Lottery deleted because no campsites remain."
-                                            }
-                                            .addOnFailureListener { e ->
-                                                status = "Error deleting lottery: ${e.message}"
-                                            }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                )
-                            ) {
-                                Text("-")
-                            }
-                        }
-                    }
-                }
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+        if (status.isNotBlank()) {
+            Text(
+                text = status,
+                color = if (status.startsWith("Error:")) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
             )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        }
+
+        if (!sitesLoaded || !lotteriesLoaded) {
+            Text("Loading...")
+        } else if (tab == "Create lottery") {
+            NewSharedLotteryForm(
+                campsites = allCampsites,
+                busy = busy
+            ) { selected, winners, capacity, waitlist, start, end ->
+                busy = true
+                status = ""
+
+                SharedLotteryRepository.create(
+                    ownerUid = ownerUid,
+                    campsiteIds = selected,
+                    winners = winners,
+                    capacity = capacity,
+                    waitlistCapacity = waitlist,
+                    start = start,
+                    end = end
+                ) { result ->
+                    status = result
+                    busy = false
+
+                    if (!result.startsWith("Error:")) {
+                        tab = "My lotteries"
+                    }
+                }
+            }
+        } else {
+            val myCampsiteIds = allCampsites.map { it.id }.toSet()
+
+            val visibleLotteries = lotteries.filter { lottery ->
+                val ids = lottery.sharedCampsiteIds()
+
+                if (tab == "My lotteries") {
+                    lottery.getString("ownerId") == ownerUid ||
+                            ids.any { it in myCampsiteIds }
+                } else {
+                    SharedLotteryPolicy.canChange(
+                        drawCompleted =
+                            lottery.getBoolean("drawCompleted") == true,
+                        registrationEnd =
+                            lottery.getLong("registrationEndDate"),
+                        now = System.currentTimeMillis()
+                    )
+                }
+            }
+
+            if (visibleLotteries.isEmpty()) {
                 Text(
-                    text = "Lottery configuration",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    if (tab == "My lotteries") {
+                        "You have not created or joined any lotteries."
+                    } else {
+                        "No open lotteries available."
+                    }
                 )
+            }
 
-                OutlinedTextField(
-                    value = capacityInput,
-                    onValueChange = {
-                        capacityInput = it
-                        isConfirming = false
-                        status = ""
-                    },
-                    label = { Text("Lottery capacity") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = waitlistCapacityInput,
-                    onValueChange = {
-                        if (it.isEmpty() || (it.toIntOrNull() ?: 0) > 0) {
-                            waitlistCapacityInput = it
-                            isConfirming = false
+            visibleLotteries.forEach { lottery ->
+                key(lottery.id) {
+                    SharedLotteryCard(
+                        lottery = lottery,
+                        mine = allCampsites,
+                        ownerUid = ownerUid,
+                        busy = busy,
+                        onAdd = { campsite ->
+                            busy = true
                             status = ""
+
+                            SharedLotteryRepository.changeCampsite(
+                                ownerUid = ownerUid,
+                                lotteryId = lottery.id,
+                                campsiteId = campsite.id,
+                                add = true
+                            ) { result ->
+                                status = result
+                                busy = false
+                            }
+                        },
+                        onRemove = { campsite ->
+                            removing = lottery.id to campsite
+                        },
+                        onEdit = {
+                            editing = lottery
+                        },
+                        onEditDates = {
+                            editingDates = lottery
                         }
-                    },
-                    label = { Text("Waitlist capacity (optional, empty = unlimited)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                //number of winners text box
-                OutlinedTextField(
-                    value = winnersInput,
-                    onValueChange = {
-                        winnersInput = it
-                        isConfirming = false
-                        status = ""
-                    },
-                    label = { Text("Number of winners") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Registration period",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                Text(
-                    text = "Choose when campers can enter the lottery.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-
-                OutlinedButton(
-                    onClick = { showRegPicker = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        if (regStartDateMillis != null && regEndDateMillis != null)
-                            "Registration: ${formatUtcDate(regStartDateMillis!!)} - ${formatUtcDate(regEndDateMillis!!)}"
-                        else "Set Registration Period"
                     )
                 }
             }
         }
+    }
+}
 
-        if (showRegPicker) {
-            val rangeState = rememberDateRangePickerState(
-                initialSelectedStartDateMillis = regStartDateMillis,
-                initialSelectedEndDateMillis = regEndDateMillis
+private fun DocumentSnapshot.sharedCampsiteIds(): List<String> {
+    return (get("campsiteIds") as? List<*>)
+        ?.filterIsInstance<String>()
+        .orEmpty()
+}
+
+@Composable
+private fun SharedLotteryCard(
+    lottery: DocumentSnapshot,
+    mine: List<Campsite>,
+    ownerUid: String,
+    busy: Boolean,
+    onAdd: (Campsite) -> Unit,
+    onRemove: (Campsite) -> Unit,
+    onEdit: () -> Unit,
+    onEditDates: () -> Unit
+) {
+    val ids = lottery.sharedCampsiteIds()
+    val included = mine.filter { it.id in ids }
+    val available = mine.filterNot { it.id in ids }
+
+    val end = lottery.getLong("registrationEndDate")
+    val completed = lottery.getBoolean("drawCompleted") == true
+    val isCreator = lottery.getString("ownerId") == ownerUid
+
+    val editable = SharedLotteryPolicy.canChange(
+        drawCompleted = completed,
+        registrationEnd = end,
+        now = System.currentTimeMillis()
+    )
+
+    var showAdd by remember { mutableStateOf(false) }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Lottery ${lottery.id.take(8)}",
+                style = MaterialTheme.typography.titleLarge
             )
-            DatePickerDialog(
-                onDismissRequest = { showRegPicker = false },
-                confirmButton = {
-                    TextButton(onClick = {
-                        regStartDateMillis = rangeState.selectedStartDateMillis
-                        regEndDateMillis = rangeState.selectedEndDateMillis
-                        showRegPicker = false
-                        isConfirming = false
-                        status = ""
-                    }) { Text("OK") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRegPicker = false }) { Text("Cancel") }
+
+            Text(
+                if (isCreator) {
+                    "Created by you"
+                } else {
+                    "Created by another campsite owner"
                 }
-            ) {
-                DateRangePicker(state = rangeState, modifier = Modifier.weight(1f))
+            )
+
+            val startText = lottery.getLong("registrationStartDate")
+                ?.let { formatUtcDate(it) }
+                ?: "Unknown"
+
+            val endText = end
+                ?.let { formatUtcDate(it) }
+                ?: "Unknown"
+
+            Text("Registration opens: $startText")
+            Text("Registration closes / draw due: $endText (UTC)")
+
+            Text(
+                "Winners: ${lottery.getLong("numberOfWinners") ?: 0} • " +
+                        "Capacity: ${lottery.getLong("capacity") ?: 0}"
+            )
+
+            Text("${ids.size} campsites total • ${included.size} yours")
+
+            Text(
+                when {
+                    completed -> "Draw completed"
+                    editable -> "Open for campsite changes"
+                    else -> "Closed for campsite changes"
+                }
+            )
+
+            Text(
+                text = "All campsites share this lottery's registration " +
+                        "period, entrant pool and draw.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            included.forEach { campsite ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = campsite.getName(),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    TextButton(
+                        enabled = editable && !busy,
+                        onClick = { onRemove(campsite) }
+                    ) {
+                        Text("Remove")
+                    }
+                }
+            }
+
+            if (ids.size > included.size) {
+                Text("Other owners' campsites cannot be changed here.")
+            }
+
+            // Counts and capacity remain locked while other owners participate.
+            if (isCreator && included.size == ids.size) {
+                TextButton(
+                    enabled = editable && !busy,
+                    onClick = onEdit
+                ) {
+                    Text("Edit counts and capacity")
+                }
+            }
+
+            // The original creator can edit dates even after other owners join.
+            if (isCreator) {
+                TextButton(
+                    enabled = editable && !busy,
+                    onClick = onEditDates
+                ) {
+                    Text("Edit lottery dates")
+                }
+            }
+
+            if (mine.isEmpty()) {
+                Text("Create a campsite first to join this lottery.")
+            }
+
+            // dropdown menu
+            Box {
+                OutlinedButton(
+                    enabled = editable &&
+                            !busy &&
+                            available.isNotEmpty(),
+                    onClick = { showAdd = true }
+                ) {
+                    Text("Add my campsite")
+                }
+
+                DropdownMenu(
+                    expanded = showAdd && !busy,
+                    onDismissRequest = { showAdd = false }
+                ) {
+                    available.forEach { campsite ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(campsite.getName())
+                            },
+                            onClick = {
+                                showAdd = false
+                                onAdd(campsite)
+                            }
+                        )
+                    }
+                }
             }
         }
+    }
+}
 
-        if (status.isNotEmpty()) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewSharedLotteryForm(
+    campsites: List<Campsite>,
+    busy: Boolean,
+    onCreate: (List<String>, Int, Int, Int?, Long, Long) -> Unit
+) {
+    var selectedCampsites by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    } //specific campsite used in current lottery
+
+    var winnersInput by remember {
+        mutableStateOf("")
+    } //num of winners
+
+    var capacityInput by remember {
+        mutableStateOf("")
+    } //max people in the lottery
+
+    var waitlistCapacityInput by remember {
+        mutableStateOf("")
+    }
+
+    var regStartDateMillis by remember {
+        mutableStateOf<Long?>(null)
+    } //registration window open
+
+    var regEndDateMillis by remember {
+        mutableStateOf<Long?>(null)
+    } //registration window close
+
+    var showRegPicker by remember { mutableStateOf(false) }
+    var isConfirming by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    Text(
+        text = "Create a lottery",
+        style = MaterialTheme.typography.titleLarge
+    )
+
+    if (campsites.isEmpty()) {
+        Text("Create a campsite before creating a lottery.")
+    }
+
+    campsites.forEach { campsite ->
+        Row {
+            Checkbox(
+                checked = campsite.id in selectedCampsites,
+                enabled = !busy,
+                onCheckedChange = { checked ->
+                    selectedCampsites = if (checked) {
+                        selectedCampsites + campsite.id
+                    } else {
+                        selectedCampsites - campsite.id
+                    }
+
+                    isConfirming = false
+                }
+            )
+
             Text(
-                text = status,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium
+                text = campsite.getName(),
+                modifier = Modifier.padding(top = 12.dp)
             )
         }
+    }
 
-        Button(
-            onClick = {
-                if (drawCompleted && existingLotteryId != null) {
-                    status = "This lottery has already been drawn and cannot be edited."
-                    isConfirming = false
-                    return@Button
-                }
-                if (!LotteryValidator.isValidWinnerCount(winnersInput)) {
-                    status = "Error: Winner count must be a positive whole number."
-                    isConfirming = false
-                    return@Button
-                }
-                val winnersInt = winnersInput.toInt()
-                val campsiteIds = selectedCampsites.map { it.id }
+    //number of winners text box
+    OutlinedTextField(
+        value = winnersInput,
+        onValueChange = {
+            winnersInput = it
+            isConfirming = false
+        },
+        enabled = !busy,
+        label = {
+            Text("Number of winners")
+        }
+    )
 
-                if (campsiteIds.isEmpty()) {
-                    status = "Error: Select at least one campsite."
-                    isConfirming = false
-                    return@Button
-                }
-                if (!LotteryValidator.isValidPeriod(regStartDateMillis, regEndDateMillis)) {
-                    status = "Error: Registration close date must be after the open date."
-                    isConfirming = false
-                    return@Button
-                }
+    OutlinedTextField(
+        value = capacityInput,
+        onValueChange = {
+            capacityInput = it
+            isConfirming = false
+        },
+        enabled = !busy,
+        label = {
+            Text("Lottery capacity")
+        }
+    )
 
-                if (!LotteryValidator.isValidWinnerCount(capacityInput)) {
-                    status = "Error: Capacity count must be a positive whole number."
-                    return@Button
-                }
+    OutlinedTextField(
+        value = waitlistCapacityInput,
+        onValueChange = {
+            waitlistCapacityInput = it
+            isConfirming = false
+        },
+        enabled = !busy,
+        label = {
+            Text("Waitlist capacity (blank = unlimited)")
+        }
+    )
 
+    OutlinedButton(
+        enabled = !busy,
+        onClick = { showRegPicker = true }
+    ) {
+        Text(
+            if (
+                regStartDateMillis != null &&
+                regEndDateMillis != null
+            ) {
+                "${formatUtcDate(regStartDateMillis!!)} – " +
+                        "${formatUtcDate(regEndDateMillis!!)} (UTC)"
+            } else {
+                "Choose registration period"
+            }
+        )
+    }
 
-                val capacityInt = capacityInput.toInt()
+    Text(
+        "The draw becomes due when registration closes. " +
+                "Owners joining later use the same settings."
+    )
 
+    if (showRegPicker) {
+        val rangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = regStartDateMillis,
+            initialSelectedEndDateMillis = regEndDateMillis
+        )
 
-                if (campsiteIds.isEmpty()) {
-                    status = "Error: Select at least one campsite."
-                    return@Button
-                }
-                db.collection("lotteries")
-                    .whereArrayContainsAny("campsiteIds", campsiteIds)
-                    .get()
-                    .addOnSuccessListener { snap ->
-                        val hasOverlap = snap.documents.any { doc ->
-                            if (existingLotteryId != null && doc.id == existingLotteryId) return@any false
-                            val existingStart = doc.getLong("startDate") ?: 0L
-                            val existingEnd = doc.getLong("endDate") ?: 0L
-                            regStartDateMillis!! <= existingEnd && regEndDateMillis!! >= existingStart
-                        }
+        DatePickerDialog(
+            onDismissRequest = {
+                showRegPicker = false
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        regStartDateMillis =
+                            rangeState.selectedStartDateMillis
 
-                        if (hasOverlap) {
-                            status = "Error: A campsite in your selection already has an active lottery during this period."
-                            isConfirming = false
-                        } else {
-                            if (!isConfirming) {
-                                isConfirming = true
-                                status = "Review the details above. Click 'Confirm Save' to finalize."
-                            } else {
-                                val waitlistCapacityLong = waitlistCapacityInput.toIntOrNull()?.toLong()
-                                val lotteryData = buildMap<String, Any> {
-                                    put("campsiteIds", campsiteIds)
-                                    put("numberOfWinners", winnersInt)
-                                    put("capacity", capacityInt)
-                                    put("ownerId", ownerUid)
-                                    put("startDate", regStartDateMillis!!)
-                                    put("endDate", regEndDateMillis!!)
-                                    put("registrationStartDate", regStartDateMillis!!)
-                                    put("registrationEndDate", regEndDateMillis!!)
-                                    if (waitlistCapacityLong != null) {
-                                        put("waitlistCapacity", waitlistCapacityLong)
-                                    }
-                                }
+                        regEndDateMillis =
+                            rangeState.selectedEndDateMillis
 
-                                if (existingLotteryId != null) {
-                                    val lotteryRef = db.collection("lotteries").document(existingLotteryId!!)
-                                    val updateData = lotteryData.toMutableMap()
-                                    if (waitlistCapacityLong == null) {
-                                        updateData["waitlistCapacity"] = FieldValue.delete()
-                                    }
-
-                                    db.runTransaction { transaction ->
-                                        val snapshot = transaction.get(lotteryRef)
-
-                                        if (snapshot.getBoolean("drawCompleted") == true) {
-                                            throw IllegalStateException("This lottery has already been drawn.")
-                                        }
-
-                                        if (snapshot.getString("ownerId") != ownerUid) {
-                                            throw IllegalStateException("You do not own this lottery.")
-                                        }
-
-                                        transaction.update(lotteryRef, updateData)
-                                        null
-                                    }
-                                        .addOnSuccessListener {
-                                            existingLotteryId = null
-                                            selectedCampsites = emptyList()
-                                            winnersInput = ""
-                                            waitlistCapacityInput = ""
-                                            regStartDateMillis = null
-                                            regEndDateMillis = null
-                                            isConfirming = false
-                                            capacityInput = ""
-                                            status = "Lottery updated successfully!"
-                                        }
-                                        .addOnFailureListener { e ->
-                                            status = "Error updating lottery: ${e.message}"
-                                            isConfirming = false
-                                        }
-                                } else {
-                                    val newLotteryData = lotteryData + mapOf(
-                                        "entrants" to emptyList<String>(),
-                                        "waitlist" to emptyList<String>(),
-                                        "drawCompleted" to false
-                                    )
-                                    db.collection("lotteries").add(newLotteryData)
-                                        .addOnSuccessListener {
-                                            existingLotteryId = null
-                                            selectedCampsites = emptyList()
-                                            winnersInput = ""
-                                            waitlistCapacityInput = ""
-                                            regStartDateMillis = null
-                                            regEndDateMillis = null
-                                            isConfirming = false
-                                            capacityInput = ""
-                                            status = "New lottery listing created!"
-                                        }
-                                }
-                            }
-                        }
-                    }
-                    .addOnFailureListener { e ->
-                        status = "Database error: ${e.message}"
+                        showRegPicker = false
                         isConfirming = false
                     }
+                ) {
+                    Text("Use dates")
+                }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
+            dismissButton = {
+                TextButton(
+                    onClick = { showRegPicker = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
         ) {
-            Text(if (isConfirming) "Confirm Save" else "Save Listing")
+            DateRangePicker(
+                state = rangeState,
+                modifier = Modifier.heightIn(max = 500.dp)
+            )
         }
+    }
+
+    if (error.isNotBlank()) {
+        Text(
+            text = error,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+
+    Button(
+        enabled = !busy && campsites.isNotEmpty(),
+        onClick = {
+            val winnersCount = winnersInput.toIntOrNull()
+            val capacityCount = capacityInput.toIntOrNull()
+            val waitlistCount = waitlistCapacityInput.toIntOrNull()
+            val currentIds = campsites.map { it.id }.toSet()
+
+            error = when {
+                selectedCampsites.isEmpty() ||
+                        !currentIds.containsAll(selectedCampsites) ->
+                    "Select your campsites."
+
+                winnersCount == null || winnersCount <= 0 ->
+                    "Winner count must be positive."
+
+                capacityCount == null || capacityCount <= 0 ->
+                    "Capacity must be positive."
+
+                waitlistCapacityInput.isNotBlank() &&
+                        (waitlistCount == null || waitlistCount < 0) ->
+                    "Enter a non-negative waitlist capacity."
+
+                regStartDateMillis == null ||
+                        regEndDateMillis == null ||
+                        regStartDateMillis!! >= regEndDateMillis!! ||
+                        regEndDateMillis!! <= System.currentTimeMillis() ->
+                    "Choose valid dates with a future closing date."
+
+                else -> ""
+            }
+
+            if (error.isEmpty()) {
+                if (isConfirming) {
+                    onCreate(
+                        selectedCampsites.toList(),
+                        winnersCount!!,
+                        capacityCount!!,
+                        waitlistCount,
+                        regStartDateMillis!!,
+                        regEndDateMillis!!
+                    )
+                } else {
+                    isConfirming = true
+                }
+            }
+        }
+    ) {
+        Text(
+            when {
+                busy -> "Saving..."
+                isConfirming -> "Confirm creation"
+                else -> "Create lottery"
+            }
+        )
+    }
+}
+
+@Composable
+private fun LotterySettingsDialog(
+    lottery: DocumentSnapshot,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Int, Int, Int?) -> Unit
+) {
+    var winnersInput by remember(lottery.id) {
+        mutableStateOf(
+            lottery.getLong("numberOfWinners")
+                ?.toString()
+                .orEmpty()
+        )
+    }
+
+    var capacityInput by remember(lottery.id) {
+        mutableStateOf(
+            lottery.getLong("capacity")
+                ?.toString()
+                .orEmpty()
+        )
+    }
+
+    var waitlistCapacityInput by remember(lottery.id) {
+        mutableStateOf(
+            lottery.getLong("waitlistCapacity")
+                ?.toString()
+                .orEmpty()
+        )
+    }
+
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!busy) onDismiss()
+        },
+        title = {
+            Text("Lottery settings")
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Use Edit lottery dates to change the shared schedule. " +
+                            "Counts and capacities cannot change while " +
+                            "other owners participate."
+                )
+
+                OutlinedTextField(
+                    value = winnersInput,
+                    onValueChange = { winnersInput = it },
+                    enabled = !busy,
+                    label = {
+                        Text("Winners")
+                    }
+                )
+
+                OutlinedTextField(
+                    value = capacityInput,
+                    onValueChange = { capacityInput = it },
+                    enabled = !busy,
+                    label = {
+                        Text("Capacity")
+                    }
+                )
+
+                OutlinedTextField(
+                    value = waitlistCapacityInput,
+                    onValueChange = { waitlistCapacityInput = it },
+                    enabled = !busy,
+                    label = {
+                        Text("Waitlist (blank = unlimited)")
+                    }
+                )
+
+                if (error.isNotEmpty()) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    val winnersCount = winnersInput.toIntOrNull()
+                    val capacityCount = capacityInput.toIntOrNull()
+                    val waitlistCount = waitlistCapacityInput.toIntOrNull()
+
+                    if (
+                        winnersCount == null ||
+                        winnersCount <= 0 ||
+                        capacityCount == null ||
+                        capacityCount <= 0 ||
+                        (
+                                waitlistCapacityInput.isNotBlank() &&
+                                        (waitlistCount == null || waitlistCount < 0)
+                                )
+                    ) {
+                        error = "Enter valid counts."
+                    } else {
+                        onSave(
+                            winnersCount,
+                            capacityCount,
+                            waitlistCount
+                        )
+                    }
+                }
+            ) {
+                Text(if (busy) "Saving..." else "Save")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = onDismiss
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditLotteryDatesDialog(
+    lottery: DocumentSnapshot,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Long, Long) -> Unit
+) {
+    val dates = rememberDateRangePickerState(
+        initialSelectedStartDateMillis =
+            lottery.getLong("registrationStartDate"),
+        initialSelectedEndDateMillis =
+            lottery.getLong("registrationEndDate")
+    )
+
+    val start = dates.selectedStartDateMillis
+    val end = dates.selectedEndDateMillis
+
+    DatePickerDialog(
+        onDismissRequest = {
+            if (!busy) onDismiss()
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy &&
+                        start != null &&
+                        end != null &&
+                        start < end &&
+                        end > System.currentTimeMillis(),
+                onClick = {
+                    onSave(start!!, end!!)
+                }
+            ) {
+                Text(
+                    if (busy) "Saving..."
+                    else "Save for all participants"
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = onDismiss
+            ) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        Text(
+            text = "Change the registration period and draw due date " +
+                    "for everyone in this lottery.",
+            modifier = Modifier.padding(16.dp)
+        )
+
+        DateRangePicker(
+            state = dates,
+            modifier = Modifier.heightIn(max = 450.dp)
+        )
     }
 }

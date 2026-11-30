@@ -188,12 +188,53 @@ class CampsiteOwner(
      * @param numberOfWinners number of winners for the lottery
      * @param onResult passes success string to UI when firebase operation is complete
      */
-    fun createLottery(campsiteId: String, numberOfWinners: Int, onResult: (String) -> Unit) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return // if user is not logged in return
-        val lotteryData = mapOf("campsiteIds" to listOf(campsiteId), "numberOfWinners" to numberOfWinners, "ownerId" to uid, "waitlist" to emptyList<String>()) //store list of campsiteIds and initilize empty waitlist
-        FirebaseFirestore.getInstance().collection("lotteries").add(lotteryData)
-            .addOnSuccessListener { onResult("Lottery Created!") }
-            .addOnFailureListener { Log.e("Lottery", "Failed", it) }
+    fun createLottery(
+        campsiteIds: List<String>,
+        numberOfWinners: Int,
+        capacity: Int,
+        waitlistCapacity: Int?,
+        registrationStart: Long,
+        registrationEnd: Long,
+        onResult: (String) -> Unit
+    ) {
+        SharedLotteryRepository.create(
+            ownerUid = uid,
+            campsiteIds = campsiteIds,
+            winners = numberOfWinners,
+            capacity = capacity,
+            waitlistCapacity = waitlistCapacity,
+            start = registrationStart,
+            end = registrationEnd,
+            onResult = onResult
+        )
+    }
+
+    fun addCampsiteToLottery(
+        lotteryId: String,
+        campsiteId: String,
+        onResult: (String) -> Unit
+    ) {
+        SharedLotteryRepository.changeCampsite(
+            ownerUid = uid,
+            lotteryId = lotteryId,
+            campsiteId = campsiteId,
+            add = true,
+            onResult = onResult
+        )
+    }
+
+    fun removeCampsiteFromLottery(
+        lotteryId: String,
+        campsiteId: String,
+        onResult: (String) -> Unit
+    ) {
+        SharedLotteryRepository.changeCampsite(
+            ownerUid = uid,
+            lotteryId = lotteryId,
+            campsiteId = campsiteId,
+            add = false,
+            onResult = onResult
+        )
     }
 
     fun getWaitlist(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {
@@ -211,7 +252,18 @@ class CampsiteOwner(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lottery = result.documents
+                    .filter {
+                        it.getBoolean("drawCompleted") != true
+                    }
+                    .minByOrNull {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+
+                if (lottery == null) {
+                    onError("This campsite has no upcoming or active lottery")
+                    return@addOnSuccessListener
+                }
                 val waitlist = lottery.get("waitlist") as? List<*> ?: emptyList<String>()
                 onResult(waitlist.map { it.toString() })
             }
@@ -243,7 +295,18 @@ class CampsiteOwner(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lottery = result.documents
+                    .filter {
+                        it.getBoolean("drawCompleted") != true
+                    }
+                    .minByOrNull {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+
+                if (lottery == null) {
+                    onError("This campsite has no upcoming or active lottery")
+                    return@addOnSuccessListener
+                }
                 val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
                 onResult(entrants.map { it.toString() })
             }
