@@ -209,34 +209,6 @@ class CampsiteOwner(
         )
     }
 
-    fun addCampsiteToLottery(
-        lotteryId: String,
-        campsiteId: String,
-        onResult: (String) -> Unit
-    ) {
-        SharedLotteryRepository.changeCampsite(
-            ownerUid = uid,
-            lotteryId = lotteryId,
-            campsiteId = campsiteId,
-            add = true,
-            onResult = onResult
-        )
-    }
-
-    fun removeCampsiteFromLottery(
-        lotteryId: String,
-        campsiteId: String,
-        onResult: (String) -> Unit
-    ) {
-        SharedLotteryRepository.changeCampsite(
-            ownerUid = uid,
-            lotteryId = lotteryId,
-            campsiteId = campsiteId,
-            add = false,
-            onResult = onResult
-        )
-    }
-
     /**
     * Loads the waiting list of the active lottery for a campsite.
     *
