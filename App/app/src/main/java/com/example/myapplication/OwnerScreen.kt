@@ -110,6 +110,14 @@ fun OwnerScreen(
             ) {
                 Text("Back")
             }
+
+            TextButton(
+                onClick = {
+                    navController.navigate("owner-sent-notifications")
+                }
+            ) {
+                Text("Sent notifications")
+            }
         }
 
         Text(
@@ -142,13 +150,6 @@ fun OwnerScreen(
             ) {
                 Text("Lotteries")
             }
-        }
-
-        OutlinedButton(
-            onClick = { navController.navigate("owner-sent-notifications") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Sent Notifications")
         }
 
         Text(
