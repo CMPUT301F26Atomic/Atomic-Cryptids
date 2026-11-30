@@ -65,3 +65,30 @@ Each member was assigned a minimum of six issues, bringing the total to 30. Memb
 ## 3–6 Nov
 
 As team members worked on their assigned issues in separate branches, we recognized the need for designated reviewers to manage pull requests into the main branch. Accordingly, Mason and Kush were assigned to review team members' pull requests. Meanwhile, members continued working on their assigned issues and taking on additional tasks as their capacity allowed.
+
+# 6-13 Nov
+
+The following user stories were worked on during reading week but not merged into main.
+
+- US 03.05.01
+- US 03.02.01
+- US 03.01.01
+
+# 13-20 Nov
+
+Debugging of the user stories from the previous week continued.
+
+# 20-27 Nov
+
+Team members self-assigned the remaining issues. 
+
+### Mason
+
+- US 01.07.03
+- US 01.13.01
+- US 01.13.02
+- US 03.01.01
+- US 03.02.01
+- US 03.04.01
+- US 03.05.01
+- US 03.11.01
