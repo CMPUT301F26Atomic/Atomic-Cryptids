@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import com.atomiccryptids.campsiteapp.User
 
 /**
  * Screen for admin
@@ -40,7 +42,7 @@ import androidx.compose.material3.AlertDialog
  * Option to view profiles of campers
  *
  * @param navController controller object for navigating between screens
- * @param admin object for user accessing
+ * @param user object for user accessing
  * @param onSelectCamper Callback invoked when a camper profile is selected.
  * @param onSelectCampsite Callback invoked when a campsite is selected.
  */
@@ -48,6 +50,7 @@ import androidx.compose.material3.AlertDialog
 fun AdminScreen(
     navController: NavController,
     admin: Admin,
+    onSwitchRole: (String, String) -> Unit,
     onSelectCamper: (Camper) -> Unit,
     onSelectCampsite: (Campsite) -> Unit
 ) {
@@ -60,6 +63,8 @@ fun AdminScreen(
     var owners by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var ownerToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
+    var admins by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var adminToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Column(
         modifier = Modifier
@@ -71,15 +76,36 @@ fun AdminScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
-        TextButton(
-            onClick = {
-                navController.navigate("login") {
-                    popUpTo(0)
-                }
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Back")
+            TextButton(
+                onClick = {
+                    navController.navigate("login") {
+                        popUpTo(0)
+                    }
+                }
+            ) {
+                Text("Back")
+            }
+
+            TextButton(
+                onClick = {
+                    onSwitchRole("camper", "camper")
+                }
+            ) {
+                Text("Switch to camper")
+            }
+
+            TextButton(
+                onClick = {
+                    onSwitchRole("campsite owner", "owner")
+                }
+            ) {
+                Text("Switch to campsite owner")
+            }
         }
 
         Text(
@@ -283,6 +309,150 @@ fun AdminScreen(
                     }
                 }
             }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Administrators",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text(
+                    text = "Browse other administrator profiles.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                Button(
+                    onClick = {
+                        message = ""
+                        admin.getAdmins(
+                            onResult = {
+                                admins = it
+                                message = "Found ${it.size} administrators"
+                            },
+                            onError = {
+                                message = it
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("viewAdmins")
+                ) {
+                    Text("View administrators")
+                }
+
+                admins?.forEach { administrator ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                MaterialTheme.colorScheme.background
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = administrator.second,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    adminToDelete = administrator
+                                },
+                                enabled = !isDeleting
+                            ) {
+                                Text(
+                                    text = "Remove",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        adminToDelete?.let { administrator ->
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeleting) adminToDelete = null
+                },
+                title = {
+                    Text("Remove administrator?")
+                },
+                text = {
+                    Text(
+                        "Are you sure you want to remove ${administrator.second}? " +
+                                "Their associated records and campsites will also be removed."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !isDeleting,
+                        onClick = {
+                            isDeleting = true
+
+                            admin.removeAdmin(
+                                adminId = administrator.first,
+                                onSuccess = {
+                                    admins = admins?.filter {
+                                        it.first != administrator.first
+                                    }
+
+                                    campsites = campsites?.filter {
+                                        it.getOwner() != administrator.first
+                                    }
+
+                                    adminToDelete = null
+                                    isDeleting = false
+                                    message = "Administrator profile removed"
+                                },
+                                onError = {
+                                    message = it
+                                    adminToDelete = null
+                                    isDeleting = false
+                                }
+                            )
+                        }
+                    ) {
+                        Text(
+                            "Remove",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isDeleting,
+                        onClick = { adminToDelete = null }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
 
         Card(

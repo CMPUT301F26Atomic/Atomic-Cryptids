@@ -39,12 +39,18 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.atomiccryptids.campsiteapp.User
 
-//US 01.01.05 View campsite details
-//US 01.01.06 Join lottery
 
 @Composable
-fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite: (Campsite) -> Unit) {
+fun CamperScreen(
+    navController: NavController,
+    user: User,
+    isAdmin: Boolean = false,
+    onSelectCampsite: (Campsite) -> Unit) {
     var campsites by remember { mutableStateOf<List<Campsite>?>(null) }
     var message by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
@@ -53,6 +59,7 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
     var guestCount by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf("") }
 
 
     LaunchedEffect(Unit) {
@@ -67,9 +74,39 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
             }
     }
 
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val raw = result.contents
+        if (raw == null) {
+            scanMessage = "Scan cancelled"
+            return@rememberLauncherForActivityResult
+        }
+        val id = QrCodeUtil.parseCampsiteId(raw)
+        if (id == null) {
+            scanMessage = "Not a campsite QR code"
+            return@rememberLauncherForActivityResult
+        }
+        FirebaseFirestore.getInstance()
+            .collection("campsites")
+            .document(id)
+            .get()
+            .addOnSuccessListener { doc ->
+                val scanned = Campsite.fromDoc(doc)
+                if (scanned == null) {
+                    scanMessage = "Campsite not found"
+                } else {
+                    scanMessage = ""
+                    onSelectCampsite(scanned)
+                    navController.navigate("campsite")
+                }
+            }
+            .addOnFailureListener {
+                scanMessage = "Lookup failed: ${it.message}"
+            }
+    }
+
     if (showSettings) {
         CamperProfileSetting(
-            camper = camper,
+            camper = user as Camper,
             onBack = { showSettings = false },
             onDeleted = {
                 navController.navigate("login") {
@@ -90,6 +127,15 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (isAdmin) {
+            TextButton(
+                onClick = {
+                    navController.navigate("admin")
+                }
+            ) {
+                Text("Back to admin")
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -266,13 +312,38 @@ fun CamperScreen(navController: NavController, camper: Camper, onSelectCampsite:
                 Button(
                     onClick = {
                         message = ""
-                        camper.searchCampsites({ campsites = it }, { message = it })
+                        user.searchCampsites({ campsites = it }, { message = it })
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
                     Text("Search campsite")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scanMessage = ""
+                        scanLauncher.launch(
+                            ScanOptions()
+                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setPrompt("Scan a campsite QR code")
+                                .setBeepEnabled(false)
+                                .setOrientationLocked(false)
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Scan campsite QR code")
+                }
+
+                if (scanMessage.isNotEmpty()) {
+                    Text(
+                        text = scanMessage,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
 
                 if (message.isNotEmpty()) {

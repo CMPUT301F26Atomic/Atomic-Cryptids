@@ -47,6 +47,8 @@ import com.atomiccryptids.campsiteapp.User
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.ui.platform.LocalLocale
 
 /**
  * Screen that displays campsite details
@@ -70,6 +72,13 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
     var lotteryDetails by remember {
         mutableStateOf<Map<String, Any>?>(null)
     }
+    var ownerUsername by remember(campsite.getOwner()) {
+        mutableStateOf("Loading...")
+    }
+    var reviews by remember(campsite.id) { mutableStateOf<List<Review>>(emptyList()) }
+    var reviewsLoaded by remember(campsite.id) { mutableStateOf(false) }
+    var reviewsStatus by remember(campsite.id) { mutableStateOf("") }
+    var reviewsRefresh by remember(campsite.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(campsite.id) {
         FirebaseFirestore.getInstance()
@@ -79,6 +88,38 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
             .addOnSuccessListener { snapshot ->
                 lotteryDetails = snapshot.documents.firstOrNull()?.data
                 lotteryLoaded = true
+            }
+    }
+
+    LaunchedEffect(campsite.id, reviewsRefresh) {
+        FirebaseFirestore.getInstance()
+            .collection("reviews")
+            .whereEqualTo("campsite_id", campsite.id)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                reviews = snapshot.documents
+                    .mapNotNull { reviewFromDoc(it) }
+                    .sortedByDescending { it.rating }
+                reviewsLoaded = true
+            }
+            .addOnFailureListener {
+                reviewsStatus = "Error: ${it.message}"
+                reviewsLoaded = true
+            }
+    }
+
+    LaunchedEffect(campsite.getOwner()) {
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(campsite.getOwner())
+            .get()
+            .addOnSuccessListener { document ->
+                ownerUsername = document.getString("username")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Unknown owner"
+            }
+            .addOnFailureListener {
+                ownerUsername = "Unable to load owner"
             }
     }
 
@@ -215,7 +256,7 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 )
 
                 Text(
-                    text = campsite.getOwner(),
+                    text = ownerUsername,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -291,6 +332,9 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 }
             }
         }
+
+
+
         if (user is Camper && lotteryDetails != null) {
             Button(
                 onClick = {
@@ -336,6 +380,132 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Reviews",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    val avg = if (reviews.isEmpty()) null
+                    else reviews.map { it.rating }.average()
+
+                    if (avg != null) {
+                        Text(
+                            text = String.format(
+                                LocalLocale.current.platformLocale,
+                                "%.1f ★ (%d)",
+                                avg,
+                                reviews.size
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                when {
+                    !reviewsLoaded -> Text("Loading reviews...")
+                    reviews.isEmpty() -> Text(
+                        text = "No reviews yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                reviews.forEach { review ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onBackground
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row {
+                                    repeat(5) { i ->
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = if (review.rating > i) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                            }
+                                        )
+                                    }
+                                }
+
+                                if (user is Admin) {
+                                    IconButton(
+                                        onClick = {
+                                            (user as Admin).deleteReview(
+                                                review.id,
+                                                onSuccess = {
+                                                    reviewsStatus = "Review removed"
+                                                    reviewsRefresh++
+                                                },
+                                                onError = { reviewsStatus = it }
+                                            )
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Remove,
+                                            contentDescription = "Remove review",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (review.text.isNotBlank()) {
+                                Text(
+                                    text = review.text,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (reviewsStatus.isNotEmpty()) {
+                    Text(
+                        text = reviewsStatus,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
         }
 
         if (user is Camper) {
@@ -447,4 +617,24 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
             }
         }
     }
+}
+
+private data class Review(
+    val id: String,
+    val userId: String,
+    val campsiteId: String,
+    val rating: Int,
+    val text: String,
+)
+
+private fun reviewFromDoc(doc: com.google.firebase.firestore.DocumentSnapshot): Review? {
+    val userId = doc.getString("user_id") ?: return null
+    val campsiteId = doc.getString("campsite_id") ?: return null
+    return Review(
+        id = doc.id,
+        userId = userId,
+        campsiteId = campsiteId,
+        rating = (doc.getLong("rating") ?: 0L).toInt(),
+        text = doc.getString("text") ?: "",
+    )
 }
