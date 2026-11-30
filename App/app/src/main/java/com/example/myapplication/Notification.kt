@@ -126,8 +126,9 @@ object Notification {
     }
 
     /**
-     * Retrieves all owner broadcast notification logs for
-     * administrative review, ordered from newest to oldest.
+     * Retrieves all notification logs for administrative review,
+     * combining owner broadcasts with individual notifications
+     * such as lottery results, ordered from newest to oldest.
      *
      * Supports older notification records that do not contain
      * campsite names or delivery statistics.
@@ -139,8 +140,8 @@ object Notification {
         onResult: (List<NotificationLog>) -> Unit,
         onError: (String) -> Unit
     ) {
-        FirebaseFirestore.getInstance()
-            .collection("sentNotifications")
+        val db = FirebaseFirestore.getInstance()
+        db.collection("sentNotifications")
             .get()
             .addOnSuccessListener { snapshot ->
                 val logs = snapshot.documents.mapNotNull { doc ->
@@ -167,9 +168,30 @@ object Notification {
                     )
                 }
 
-                onResult(
-                    logs.sortedByDescending { it.sentAt }
-                )
+                db.collection("notifications")
+                    .get()
+                    .addOnSuccessListener { directSnapshot ->
+                        val directLogs = directSnapshot.documents.map { doc ->
+                            NotificationLog(
+                                id = "notifications/${doc.id}",
+                                senderId = doc.getString("senderId") ?: "system",
+                                type = doc.getString("type") ?: "",
+                                message = doc.getString("message") ?: "",
+                                campsiteName =
+                                    doc.getString("campsiteName") ?: "",
+                                sentAt = doc.getLong("sentAt") ?: 0L
+                            )
+                        }
+
+                        onResult(
+                            (logs + directLogs).sortedByDescending { it.sentAt }
+                        )
+                    }
+                    .addOnFailureListener { error ->
+                        onError(
+                            "Could not load notification logs: ${error.message}"
+                        )
+                    }
             }
             .addOnFailureListener { error ->
                 onError(
