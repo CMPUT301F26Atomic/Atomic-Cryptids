@@ -7,6 +7,8 @@ import org.junit.Test
 /**
  * Tests the account validation rules: username format,
  * role-to-route mapping, login and registration checks.
+ * The following tests were written with assistance from OpenAI ChatGPT when prompted with
+ * "write tests for the input form for account policy"
  */
 class AccountPolicyTest {
 
