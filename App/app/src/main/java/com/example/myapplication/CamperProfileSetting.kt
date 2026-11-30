@@ -100,6 +100,7 @@ fun CamperProfileSetting(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
+        ProfileImageEditor(uid = camper.uid)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
