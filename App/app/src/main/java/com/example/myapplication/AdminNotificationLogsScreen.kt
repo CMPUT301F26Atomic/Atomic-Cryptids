@@ -16,7 +16,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Displays owner broadcast notification logs for administrative review.
+ * Displays all notification logs for administrative review, covering
+ * owner broadcasts and individual notifications such as lottery results.
  *
  * Supports searching by sender, campsite, recipient group and message.
  *
@@ -45,6 +46,7 @@ fun AdminNotificationLogsScreen(navController: NavController) {
                 val senderIds = result
                     .map { it.senderId }
                     .distinct()
+                    .filter { it != "system" }
 
                 for (senderId in senderIds) {
                     FirebaseFirestore.getInstance()
@@ -106,7 +108,7 @@ fun AdminNotificationLogsScreen(navController: NavController) {
         )
 
         Text(
-            text = "Review notifications sent by campsite owners.",
+            text = "Review notifications sent to users.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -158,8 +160,12 @@ fun AdminNotificationLogsScreen(navController: NavController) {
                     ) { log ->
                         NotificationLogCard(
                             log = log,
-                            senderName = usernames[log.senderId]
-                                ?: log.senderId
+                            senderName = if (log.senderId == "system") {
+                                "System"
+                            } else {
+                                usernames[log.senderId]
+                                    ?: log.senderId
+                            }
                         )
                     }
                 }
@@ -284,6 +290,9 @@ private fun notificationGroupLabel(type: String): String {
     return when (type) {
         "entrants" -> "Lottery entrants"
         "waitlist" -> "Waiting list"
+        "win" -> "Lottery winner"
+        "lose" -> "Lottery non-winner"
+        "moved" -> "Promoted from waiting list"
         else -> type.ifBlank { "Unknown group" }
     }
 }

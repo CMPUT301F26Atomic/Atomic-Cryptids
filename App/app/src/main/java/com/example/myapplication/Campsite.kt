@@ -34,6 +34,9 @@ class Campsite(
     private val rules: String = "",
     private val availableStartDate: Long? = null,
     private val availableEndDate: Long? = null,
+    private val tags: List<String> = emptyList(),
+    private val latitude: Double? = null,
+    private val longitude: Double? = null,
 ) {
     private val participants = mutableStateListOf<String>()
 
@@ -47,6 +50,9 @@ class Campsite(
             put("location", location)
             put("rules", rules)
             put("occupancy", participants.size)
+            put("tags", tags)
+            put("latitude", latitude)
+            put("longitude", longitude)
 
             availableStartDate?.let {
                 put("availableStartDate", it)
@@ -106,6 +112,18 @@ class Campsite(
                 return rules
             }
 
+            fun getTags(): List<String> {
+                return tags
+            }
+
+            fun getLatitude(): Double? {
+                return latitude
+            }
+
+
+            fun getLongitude(): Double? {
+                return longitude
+            }
             fun getAvailableStartDate(): Long? {
                 return availableStartDate
             }
@@ -117,6 +135,9 @@ class Campsite(
             fun getOccupancy(): Int {
                 return participants.size
             }
+
+
+
 
             fun save(onResult: (String) -> Unit) {
                 FirebaseFirestore.getInstance().collection("campsites").add(campsiteToMap)
@@ -139,6 +160,11 @@ class Campsite(
                         rules = doc.getString("rules") ?: "",
                         availableStartDate = doc.getLong("availableStartDate"),
                         availableEndDate = doc.getLong("availableEndDate"),
+                        tags = (doc.get("tags") as? List<*>)
+                            .orEmpty()
+                            .filterIsInstance<String>(),
+                        latitude = doc.getDouble("latitude"),
+                        longitude = doc.getDouble("longitude"),
                     )
                 }
             }

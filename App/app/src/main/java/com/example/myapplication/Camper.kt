@@ -157,18 +157,8 @@ class Camper(
     override fun searchCampsites(onResult: (List<Campsite>) -> Unit, onError: (String) -> Unit) {
         FirebaseFirestore.getInstance().collection("campsites").get()
             .addOnSuccessListener { result ->
-                val campsites = result.documents.map { doc ->
-                    Campsite(
-                        id = doc.id,
-                        capacity = (doc.getLong("capacity") ?: 0).toInt(),
-                        name = doc.getString("name") ?: "",
-                        owner = doc.getString("owner") ?: "",
-                        description = doc.getString("description") ?: "",
-                        rules = doc.getString("rules") ?: "",
-                        location = doc.getString("location") ?: "",
-                        availableStartDate = doc.getLong("availableStartDate"),
-                        availableEndDate = doc.getLong("availableEndDate")
-                    )
+                val campsites = result.documents.mapNotNull {
+                    Campsite.fromDoc(it)
                 }
                 onResult(campsites)
             }
@@ -460,13 +450,10 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents.firstOrNull {
-                    it.getBoolean("drawCompleted") != true &&
-                            uid in (it.get("waitlist") as? List<*>).orEmpty()
-                }
+                val lottery = findActiveLottery(result.documents)
 
                 if (lottery == null) {
-                    onResult("You are not on an undrawn lottery's waiting list")
+                    onResult("Registration is closed for this lottery")
                     return@addOnSuccessListener
                 }
 

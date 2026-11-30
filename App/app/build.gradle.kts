@@ -54,6 +54,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("org.osmdroid:osmdroid-android:6.1.20") //For map implementation, suggested by OpenAI ChatGPT when prompted with "What would an appropriate library to use for an interactive map"
 
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.16")

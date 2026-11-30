@@ -74,6 +74,9 @@ fun OwnerScreen(
     var description by remember { mutableStateOf("") }
     var capacity by remember { mutableStateOf("") }
     var rules by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf("") }
+    var latitude by remember { mutableStateOf<Double?>(null) }
+    var longitude by remember { mutableStateOf<Double?>(null) }
     var status by remember { mutableStateOf("") }
     var lastCampsite by remember { mutableStateOf<Campsite?>(null) }
     var qrMessage by remember { mutableStateOf("") }
@@ -323,6 +326,26 @@ fun OwnerScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("Tags") },
+                    supportingText = {
+                        Text("Separate tags with commas")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                CampsiteMap(
+                    latitude = latitude,
+                    longitude = longitude,
+                    editable = true,
+                    onLocationSelected = { lat, lon ->
+                        latitude = lat
+                        longitude = lon
+                    }
+                )
+
                 HorizontalDivider()
 
                 Text(
@@ -438,8 +461,28 @@ fun OwnerScreen(
                     onClick = {
                         val start = availableStartDate
                         val end = availableEndDate
-
+                        if (name.isBlank() ||
+                            location.isBlank() ||
+                            description.isBlank()
+                        ) {
+                            status = "Name, location and description are required."
+                            return@Button
+                        }
                         val validCapacity = capacity.toIntOrNull()
+
+                        val parsedTags = tags.split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .distinctBy { it.lowercase() }
+
+                        if (parsedTags.isEmpty()) {
+                            status = "Please enter at least one tag."
+                            return@Button
+                        }
+                        if (latitude == null || longitude == null) {
+                            status = "Please select a location on the map."
+                            return@Button
+                        }
 
                         if (validCapacity == null || validCapacity <= 0) {
                             status = "Capacity must be a positive whole number."
@@ -463,7 +506,10 @@ fun OwnerScreen(
                             validCapacity,
                             rules,
                             start,
-                            end + 86_400_000L
+                            end + 86_400_000L,
+                            tags = parsedTags,
+                            latitude = latitude,
+                            longitude = longitude
                         )
                         status = "Saving..."
                         isSavingCampsite = true
@@ -482,6 +528,9 @@ fun OwnerScreen(
                                 description = ""
                                 capacity = ""
                                 rules = ""
+                                tags = ""
+                                latitude = null
+                                longitude = null
                                 availableStartDate = null
                                 availableEndDate = null
                                 selectedImageBytes = null
