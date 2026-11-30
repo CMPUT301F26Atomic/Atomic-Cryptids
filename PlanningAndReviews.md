@@ -123,3 +123,15 @@ Team members self-assigned the remaining issues.
 - US 03.03.01
 - US 03.06.01
 - US 03.12.01
+
+### Seps
+- US 01.11.01
+- US 02.01.02
+- US 02.04.08
+- US 02.08.01
+- US 01.06.02
+- US 01.10.01
+- US 02.11.01
+- US 03.07.01
+- Added comments to all the code
+- Revisited US 01.09.01 and changed the structure to resemble issues more closely
