@@ -86,7 +86,14 @@ fun CampsiteScreen(navController: NavController, campsite: Campsite, user: User)
             .whereArrayContains("campsiteIds", campsite.id)
             .get()
             .addOnSuccessListener { snapshot ->
-                lotteryDetails = snapshot.documents.firstOrNull()?.data
+                lotteryDetails = snapshot.documents
+                    .filter {
+                        it.getBoolean("drawCompleted") != true
+                    }
+                    .minByOrNull {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+                    ?.data
                 lotteryLoaded = true
             }
     }

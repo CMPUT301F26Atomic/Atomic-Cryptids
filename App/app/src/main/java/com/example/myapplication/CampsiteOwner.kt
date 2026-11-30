@@ -245,7 +245,18 @@ class CampsiteOwner(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lottery = result.documents
+                    .filter {
+                        it.getBoolean("drawCompleted") != true
+                    }
+                    .minByOrNull {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+
+                if (lottery == null) {
+                    onError("This campsite has no upcoming or active lottery")
+                    return@addOnSuccessListener
+                }
                 val waitlist = lottery.get("waitlist") as? List<*> ?: emptyList<String>()
                 onResult(waitlist.map { it.toString() })
             }
@@ -277,7 +288,18 @@ class CampsiteOwner(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents[0]
+                val lottery = result.documents
+                    .filter {
+                        it.getBoolean("drawCompleted") != true
+                    }
+                    .minByOrNull {
+                        it.getLong("registrationEndDate") ?: Long.MAX_VALUE
+                    }
+
+                if (lottery == null) {
+                    onError("This campsite has no upcoming or active lottery")
+                    return@addOnSuccessListener
+                }
                 val entrants = lottery.get("entrants") as? List<*> ?: emptyList<String>()
                 onResult(entrants.map { it.toString() })
             }

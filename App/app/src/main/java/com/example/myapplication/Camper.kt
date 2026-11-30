@@ -171,6 +171,29 @@ class Camper(
             }
     }
 
+
+    /**
+     * Selects the currently open, undrawn lottery from the
+     * lotteries associated with a campsite.
+     *
+     * @param lotteries The matching Firestore lottery documents.
+     * @return The active lottery, or null if none is open.
+     */
+    private fun findActiveLottery(
+        lotteries: List<com.google.firebase.firestore.DocumentSnapshot>
+    ): com.google.firebase.firestore.DocumentSnapshot? {
+        val now = System.currentTimeMillis()
+
+        return lotteries.firstOrNull { lottery ->
+            lottery.getBoolean("drawCompleted") != true &&
+                    LotteryValidator.isRegistrationOpen(
+                        now,
+                        lottery.getLong("registrationStartDate"),
+                        lottery.getLong("registrationEndDate")
+                    )
+        }
+    }
+
     /**
      * Adds the current camper to a lottery using a Firestore transaction.
      *
@@ -203,7 +226,14 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lotteryRef = result.documents[0].reference
+                val activeLottery = findActiveLottery(result.documents)
+
+                if (activeLottery == null) {
+                    onResult("Registration is closed for this lottery")
+                    return@addOnSuccessListener
+                }
+
+                val lotteryRef = activeLottery.reference
 
                 db.runTransaction { transaction ->
                     val lottery = transaction.get(lotteryRef)
@@ -298,7 +328,17 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lotteryRef = result.documents[0].reference
+                val lottery = result.documents.firstOrNull {
+                    it.getBoolean("drawCompleted") != true &&
+                            uid in (it.get("entrants") as? List<*>).orEmpty()
+                }
+
+                if (lottery == null) {
+                    onResult("You are not in an undrawn lottery")
+                    return@addOnSuccessListener
+                }
+
+                val lotteryRef = lottery.reference
 
                 db.runTransaction { transaction ->
                     val lottery = transaction.get(lotteryRef)
@@ -414,7 +454,17 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lotteryRef = result.documents[0].reference
+                val lottery = result.documents.firstOrNull {
+                    it.getBoolean("drawCompleted") != true &&
+                            uid in (it.get("waitlist") as? List<*>).orEmpty()
+                }
+
+                if (lottery == null) {
+                    onResult("You are not on an undrawn lottery's waiting list")
+                    return@addOnSuccessListener
+                }
+
+                val lotteryRef = lottery.reference
 
                 db.runTransaction { transaction ->
                     val lottery = transaction.get(lotteryRef)
