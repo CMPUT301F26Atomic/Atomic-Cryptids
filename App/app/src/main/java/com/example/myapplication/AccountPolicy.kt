@@ -2,9 +2,22 @@ package com.example.myapplication
 
 import java.util.Locale
 
+/**
+ * Represents a registered user's account profile.
+ *
+ * @property uid The user's unique Firebase user identifier.
+ * @property username The user's registered username.
+ * @property role The user's assigned role.
+ * @property route The navigation route corresponding to the user's role.
+ */
 data class AccountProfile(val uid: String, val username: String, val role: String) {
     val route: String get() = AccountPolicy.route(role)
 }
+
+/**
+ * Defines validation rules for usernames, roles, login and registration.
+ * @property roles The supported account roles.
+ */
 
 object AccountPolicy {
     val roles = listOf("camper", "campsite owner", "admin")

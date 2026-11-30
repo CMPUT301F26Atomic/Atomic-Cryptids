@@ -43,6 +43,27 @@ import androidx.compose.runtime.DisposableEffect
 //US 01.07.01 Cancel reservation
 //US 01.07.02 Confirmation of cancellation
 
+/**
+ * Displays the current Firebase user's active reservations that have
+ * not yet ended.
+ *
+ * Observes reservation updates and removes the listener when the screen
+ * leaves composition or the user UID changes.
+ *
+ * Displays campsite names, locations and reservation dates, with options
+ * to message the owner or cancel a reservation after confirmation.
+ *
+ * Following successful cancellation, displays a confirmation dialog
+ * with an option to save the cancellation details as a CSV file.
+ *
+ * Provides navigation to past reservations and displays operation
+ * status messages.
+ *
+ * @param navController The controller used to navigate back or open
+ * the past reservations screen.
+ * @param onMessageOwner Callback receiving the reservation associated
+ * with the owner the user wants to contact.
+ */
 @Composable
 fun MyReservationsScreen(
     navController: NavController,

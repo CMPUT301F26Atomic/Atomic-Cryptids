@@ -9,7 +9,7 @@ attributes:
 name, description, geolocation, max occupancy, amenities, rules
 
 Responsibilities
-availability and check available dates(todo)
+availability and check available dates
 Manage pricing
 Manage images and tags
 Maintain rating

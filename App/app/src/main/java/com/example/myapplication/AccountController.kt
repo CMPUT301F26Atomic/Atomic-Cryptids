@@ -4,13 +4,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** this file manages login and registration state so the login screen knows when to show a loading
+ *  indicator, an error, or the logged-in user.
+ *  @param Busy :is when registration is running
+ *  @param error when error
+ *  @param Profile indicates the logged-in user's AccountProfile (null if nobody is logged in)
+ */
+
 data class AccountState(
     val busy: Boolean = false,
     val error: String? = null,
     val profile: AccountProfile? = null
 )
 
-/** Controller for the asynchronous registration/login flow. */
+/** Controller for the asynchronous registration/login flow.
+* @property repository The repository that performs account database operations and reports results
+ * through callbacks.
+ */
 class AccountController(private val repository: AccountRepository) {
     private val mutableState = MutableStateFlow(AccountState())
     val state: StateFlow<AccountState> = mutableState.asStateFlow()

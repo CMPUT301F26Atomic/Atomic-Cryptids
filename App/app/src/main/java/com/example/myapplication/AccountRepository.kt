@@ -5,9 +5,22 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 
+/**
+ * Performs account login and registration using Firebase Authentication
+ * and Cloud Firestore.
+ * Database operations are performed asynchronously, with callbacks
+ * reporting successful operations or errors.
+ * @property auth The Firebase Authentication instance.
+ * @property db The Cloud Firestore instance.
+ */
 class FirebaseAccountRepository : AccountRepository {
     private val auth get() = FirebaseAuth.getInstance()
     private val db get() = FirebaseFirestore.getInstance()
+    /**
+     * Obtains the current Firebase UID, signing in anonymously if necessary
+     * @param onError Callback receiving an error message if authentication fails.
+     * @param action Callback receiving the available Firebase UID.
+     */
 
     private fun withUid(onError: (String) -> Unit, action: (String) -> Unit) {
         val uid = auth.currentUser?.uid
