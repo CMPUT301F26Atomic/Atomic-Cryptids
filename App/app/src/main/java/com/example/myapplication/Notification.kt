@@ -169,12 +169,13 @@ object Notification {
                 }
 
                 db.collection("notifications")
+                    .whereEqualTo("senderId", "system")
                     .get()
                     .addOnSuccessListener { directSnapshot ->
                         val directLogs = directSnapshot.documents.map { doc ->
                             NotificationLog(
                                 id = "notifications/${doc.id}",
-                                senderId = doc.getString("senderId") ?: "system",
+                                senderId = "system",
                                 type = doc.getString("type") ?: "",
                                 message = doc.getString("message") ?: "",
                                 campsiteName =
