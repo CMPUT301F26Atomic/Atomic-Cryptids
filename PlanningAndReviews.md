@@ -124,6 +124,18 @@ Team members self-assigned the remaining issues.
 - US 03.06.01
 - US 03.12.01
 
+  ###Luke
+
+- US 01.12.01
+- US 03.10.01
+- US 03.09.01
+- US 02.04.05
+- US 02.02.01
+- US 02.04.07
+- US 02.04.06
+- US 02.04.02
+- US 02.04.01
+
   ### Anshul
 
 - US 01.01.06
