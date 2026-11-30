@@ -444,13 +444,10 @@ class Camper(
                     return@addOnSuccessListener
                 }
 
-                val lottery = result.documents.firstOrNull {
-                    it.getBoolean("drawCompleted") != true &&
-                            uid in (it.get("waitlist") as? List<*>).orEmpty()
-                }
+                val lottery = findActiveLottery(result.documents)
 
                 if (lottery == null) {
-                    onResult("You are not on an undrawn lottery's waiting list")
+                    onResult("Registration is closed for this lottery")
                     return@addOnSuccessListener
                 }
 

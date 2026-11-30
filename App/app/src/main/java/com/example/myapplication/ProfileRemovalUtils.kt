@@ -22,7 +22,7 @@ object ProfileRemovalUtils {
         campsiteId: String?,
         ownedCampsiteIds: Set<String>
     ): Boolean {
-        return userId == uid ||
+        return (uid.isNotBlank() && userId == uid) ||
                 campsiteId in ownedCampsiteIds
     }
 
@@ -41,7 +41,7 @@ object ProfileRemovalUtils {
         listedCampsites: List<String>,
         ownedCampsiteIds: Set<String>
     ): Boolean {
-        return ownerId == uid ||
+        return (uid.isNotBlank() && ownerId == uid) ||
                 (listedCampsites.isNotEmpty() &&
                         listedCampsites.all { it in ownedCampsiteIds })
     }
