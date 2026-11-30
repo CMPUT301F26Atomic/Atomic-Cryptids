@@ -25,12 +25,16 @@ Each member was assigned a minimum of five issues, bringing the total to 30. Mem
 
 ### Anshul
 
-- US 01.01.01
+- US 01.01.06
 - US 01.02.01
 - US 01.02.02
-- US 02.01.01
-- US 02.01.02
+- US 01.03.01
+- US 01.03.02
+- US 01.10.01
+- US 02.05.01
 - US 02.09.01
+- US 02.10.01
+- US 02.10.02
 
 ### Mason
 
