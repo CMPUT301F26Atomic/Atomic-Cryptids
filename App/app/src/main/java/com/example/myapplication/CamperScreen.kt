@@ -48,6 +48,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 
+/**
+ * Displays the campsite search and browsing screen.
+ *
+ * Users can filter campsites by location, guest count and date,
+ * or scan a campsite QR code to open its details.
+ *
+ * Provides navigation to profile settings, inbox, notifications,
+ * lottery wins and reservations.
+ *
+ * Campsite data is retrieved asynchronously, with callbacks updating
+ * the displayed results or error messages.
+ *
+ * @param navController The controller used to navigate between screens.
+ * @param user The user performing campsite searches. Must be a Camper
+ * when opening profile settings.
+ * @param isAdmin Whether to display the back-to-admin button.
+ * Defaults to false.
+ * @param onSelectCampsite Callback receiving the selected campsite
+ * before navigating to its details screen.
+ */
 
 @Composable
 fun CamperScreen(

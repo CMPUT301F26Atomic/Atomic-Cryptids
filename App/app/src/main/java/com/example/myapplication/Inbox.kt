@@ -33,6 +33,25 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import androidx.compose.runtime.DisposableEffect
 
+
+/**
+ * Displays the camper's messages grouped into conversations.
+ *
+ * Observes message updates through MessageRepository and removes the
+ * listener when the screen leaves composition or the camper UID changes.
+ *
+ * Retrieves participant usernames and campsite names from Firestore.
+ * Each conversation card displays the participant, campsite, message
+ * timestamp and a preview of the message.
+ *
+ * Displays loading, empty and error states for message retrieval.
+ *
+ * @param navController The controller used to navigate back.
+ * @param camper The camper whose UID is used to retrieve messages
+ * and identify the other participant in each conversation.
+ * @param onOpenConversation Callback receiving the message associated
+ * with the selected conversation.
+ */
 @Composable
 fun Inbox(
     navController: NavController,

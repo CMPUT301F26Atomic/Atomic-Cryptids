@@ -15,8 +15,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 
-
-
 /**
  * UI screen for lotteries
  *

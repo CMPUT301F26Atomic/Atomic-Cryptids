@@ -21,6 +21,25 @@ import com.google.firebase.firestore.ListenerRegistration
 //US 02.07.03 View list of cancelled reservations as campsite owner
 //US 02.08.01 Reject reservation
 
+/**
+ * Displays reservations grouped by campsites belonging to the owner.
+ *
+ * Retrieves the owner's campsites and observes reservation updates
+ * for each campsite. Removes listeners when the screen leaves
+ * composition or the owner UID changes.
+ *
+ * Supports filtering by active, past, cancelled and rejected reservations.
+ * Allows the owner to message campers or confirm rejection of an
+ * eligible reservation through the CampsiteOwner model.
+ *
+ * Displays loading information and operation status messages.
+ *
+ * @param navController The controller used to navigate back.
+ * @param owner The campsite owner whose campsites and reservations
+ * are displayed.
+ * @param onMessageCamper Callback receiving the reservation associated
+ * with the camper the owner wants to contact.
+ */
 
 
 @Composable
@@ -281,6 +300,22 @@ fun OwnerReservationsScreen(
     }
 }
 
+/**
+ * Displays a reservation's dates, status and camper identity.
+ *
+ * Retrieves the camper's username from Firestore, using their UID
+ * as a fallback when a username is unavailable.
+ *
+ * Shows a rejection button for eligible reservations and a messaging
+ * button for active reservations that have not ended.
+ *
+ * @param reservation The reservation to display.
+ * @param rejecting Whether a rejection is in progress, disabling
+ * the rejection button.
+ * @param onMessage Callback invoked when the owner selects Message camper.
+ * @param onReject Callback receiving the displayed camper name when
+ * the owner requests rejection.
+ */
 @Composable
 private fun OwnerReservationRow(
     reservation: Reservation,

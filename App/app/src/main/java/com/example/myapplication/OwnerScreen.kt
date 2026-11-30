@@ -38,8 +38,32 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import com.atomiccryptids.campsiteapp.User
 
-@Composable
+/**
+ * Displays the campsite owner dashboard and campsite creation form.
+ *
+ * Retrieves the owner's campsites and allows selection of a campsite
+ * to view its details.
+ *
+ * Creates campsite postings with a name, location, description,
+ * capacity, rules, availability dates and an optional image.
+ * Validates capacity and dates before saving, and uploads the selected
+ * image after the campsite is successfully saved.
+ *
+ * Converts the selected inclusive end date to an exclusive end date
+ * by adding one day before creating the campsite.
+ *
+ * Provides navigation to reservations, lotteries and sent notifications,
+ * and an option to generate a QR code for the latest saved campsite.
+ *
+ * @param navController The controller used to navigate between screens.
+ * @param user The user managing the campsites. Must be a CampsiteOwner.
+ * @param isAdmin Whether to display the back-to-admin button.
+ * Defaults to false.
+ * @param onSelectCampsite Callback receiving the selected campsite
+ * before navigating to its owner details screen.
+ */
 
+@Composable
 fun OwnerScreen(
     navController: NavController,
     user: User,

@@ -44,6 +44,25 @@ import androidx.compose.runtime.DisposableEffect
 //US 01.04.01 View available reservation dates
 //US 01.04.02 Choose which campsite to reserve
 
+/**
+ * Displays campsite availability and allows the user to request a reservation.
+ *
+ * Observes active reservations for the campsite and displays booked
+ * date ranges. Removes the listener when the screen leaves composition
+ * or the campsite ID changes.
+ *
+ * Allows selection of check-in and check-out dates, then validates
+ * the selected range against availability and existing reservations
+ * before saving a reservation for the current Firebase user.
+ *
+ * After a successful save, displays a confirmation dialog with an
+ * option to download the reservation details as a CSV file.
+ *
+ * Displays validation errors and operation status messages.
+ *
+ * @param navController The controller used to navigate back.
+ * @param campsite The campsite to display and reserve.
+ */
 @Composable
 fun ReserveScreen(navController: NavController, campsite: Campsite) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""

@@ -41,6 +41,28 @@ import com.google.firebase.firestore.FirebaseFirestore
 //US 01.04.02 Choose which campsite to reserve
 //US 01.04.03 Decline reservation
 
+/**
+ * Displays campsites associated with lotteries won by the current
+ * Firebase user.
+ *
+ * Triggers lottery draw processing and retrieves winning lotteries
+ * and their campsite details asynchronously from Firestore.
+ *
+ * Allows the user to select a campsite and navigate to the reservation
+ * screen, or decline a lottery win.
+ *
+ * Declining removes the user's UID from the lottery's winners list
+ * and adds it to the declined list. This applies to the entire lottery,
+ * including all its campsites.
+ *
+ * Displays an empty state when no wins are found and status messages
+ * for lottery retrieval and decline operations.
+ *
+ * @param navController The controller used to navigate back or open
+ * the reservation screen.
+ * @param onSelectCampsite Callback receiving the selected campsite
+ * before navigating to the reservation screen.
+ */
 @Composable
 fun LotteryWinsScreen(navController: NavController, onSelectCampsite: (Campsite) -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: ""

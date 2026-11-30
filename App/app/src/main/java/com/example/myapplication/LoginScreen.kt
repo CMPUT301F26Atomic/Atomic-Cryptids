@@ -12,6 +12,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
+/**
+ * Displays the login and account registration form.
+ *
+ * Login requires a username. Registration additionally requires a role
+ * selection and acceptance of the App Policy.
+ *
+ * Submits login and registration requests through AccountController.
+ * Displays errors and a progress indicator from the account state,
+ * and disables form controls while a request is in progress.
+ *
+ * Preserves form values across recompositions and supported state
+ * restoration using rememberSaveable.
+ *
+ * @param state The current account state containing loading status,
+ * error information and the logged-in profile.
+ * @param accounts The controller handling login, registration and
+ * clearing displayed errors.
+ */
 @Composable
 fun LoginScreen(state: AccountState, accounts: AccountController) {
     var creating by rememberSaveable { mutableStateOf(false) }

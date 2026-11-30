@@ -8,11 +8,18 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 
 
-/*
-Campsite Owner overrides interface methods, allowing for saving and deleting profile.
-todo optNotification method is not connected to firebase yet
-
+/**
+ * Represents a campsite owner and provides operations for managing
+ * campsite postings, lotteries, reservations and camper notifications.
+ *
+ * Database operations are performed asynchronously using Firebase
+ * Firestore, with callbacks reporting results for most operations.
+ *
+ * @property uid The campsite owner's unique Firebase user identifier.
+ * @property username The campsite owner's registered username.
+ * @property role The user's assigned role, fixed to "campsite owner".
  */
+
 class CampsiteOwner(
     override val uid: String,
     override val username: String

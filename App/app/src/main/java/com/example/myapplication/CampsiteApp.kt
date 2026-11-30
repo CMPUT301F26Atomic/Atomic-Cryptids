@@ -18,6 +18,22 @@ import com.atomiccryptids.campsiteapp.User
 import com.atomiccryptids.campsiteapp.Reservation
 import com.google.firebase.firestore.FirebaseFirestore
 
+/**
+ * Displays the application's login screen and manages navigation
+ * between account, campsite, lottery, reservation and messaging screens.
+ *
+ * Observes the account state and displays the login screen when no
+ * profile is available. After login, opens the user's role-specific screen.
+ *
+ * Creates the user object from the profile and active role, allowing
+ * administrators to switch between role views.
+ *
+ * Passes selected campsites, campers and reservations to their respective
+ * screens and handles navigation callbacks.
+ *
+ * @param session The view model containing the account controller,
+ * selected campsite and selected camper, and providing logout behavior.
+ */
 @Composable
 fun CampsiteApp(session: AppSessionViewModel) {
     val state by session.accounts.state.collectAsState()
