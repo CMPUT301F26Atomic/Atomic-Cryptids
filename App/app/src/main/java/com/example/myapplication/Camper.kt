@@ -17,6 +17,7 @@ class Camper(
 ): User {
     override val role = "camper"
     val id: String get() = uid
+    private var notificationSetting = true
 
     fun setName(newName: String) {
         name = newName
@@ -42,6 +43,10 @@ class Camper(
         return phone
     }
 
+    fun getNotificationSetting(): Boolean {
+        return notificationSetting
+    }
+
     /**
      * @param boolean is the state of the user's optnotification setting.
      * If true, user will receive notifications and this information will be recorded in firebase.
@@ -55,9 +60,9 @@ class Camper(
                 .addOnFailureListener { Log.e("User", "optNotification failed", it) }
         }
         if (boolean) {
-            return "user will receive notification"
+            return "You will receive notifications"
         } else {
-            return "no notifications"
+            return "You will not receive notifications"
         }
     }
     /**
@@ -115,6 +120,12 @@ class Camper(
                     name = document.getString("name") ?: ""
                     email = document.getString("email") ?: ""
                     phone = document.getString("phone") ?: ""
+
+                    if (document.getBoolean("notifications") == false) {
+                        notificationSetting = false
+                    } else {
+                        notificationSetting = true
+                    }
 
                     onResult("Personal information loaded")
                 } else {

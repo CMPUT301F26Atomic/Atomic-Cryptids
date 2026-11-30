@@ -51,7 +51,7 @@ fun CamperProfileSetting(
     modifier: Modifier = Modifier
 ) {
     var message by remember { mutableStateOf("") }
-    var notificationsOn by remember { mutableStateOf(false) }
+    var notificationsOn by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -71,6 +71,7 @@ fun CamperProfileSetting(
                 email = camper.getEmail()
                 phone = camper.getPhone()
                 personalInfoLoaded = true
+                notificationsOn = camper.getNotificationSetting()
             }
 
             isLoading = false

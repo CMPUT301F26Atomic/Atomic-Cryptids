@@ -33,16 +33,26 @@ object Notification {
     fun send(uid: String, senderId: String, type: String, message: String) {
         val db = FirebaseFirestore.getInstance()
 
-        val notificationData = hashMapOf(
-            "uid" to uid,
-            "senderId" to senderId,
-            "type" to type,
-            "message" to message,
-            "sentAt" to System.currentTimeMillis()
-        )
+        db.collection("users").document(uid)
+            .get()
+            .addOnSuccessListener { userDoc ->
+                val notificationSetting = userDoc.getBoolean("notifications")
 
-        db.collection("notifications")
-            .add(notificationData)
+                if (notificationSetting == false) {
+                    return@addOnSuccessListener
+                }
+
+                val notificationData = hashMapOf(
+                    "uid" to uid,
+                    "senderId" to senderId,
+                    "type" to type,
+                    "message" to message,
+                    "sentAt" to System.currentTimeMillis()
+                )
+
+                db.collection("notifications")
+                    .add(notificationData)
+            }
     }
 
     /**
