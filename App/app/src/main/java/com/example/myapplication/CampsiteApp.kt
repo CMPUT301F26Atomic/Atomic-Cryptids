@@ -340,6 +340,20 @@ fun CampsiteApp(session: AppSessionViewModel) {
 
             AdminMessageLogsScreen(navController)
         }
+
+
+        composable("adminimagegallery") {
+            if (user !is Admin) {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack()
+                }
+                return@composable
+            }
+
+            AdminImageGalleryScreen(navController)
+        }
+
+
         composable("mypastreservations") {
             MyPastReservationsScreen(navController)
         }

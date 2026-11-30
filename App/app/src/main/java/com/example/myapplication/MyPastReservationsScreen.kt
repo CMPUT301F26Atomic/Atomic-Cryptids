@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.atomiccryptids.campsiteapp.Reservation
 import com.google.firebase.auth.FirebaseAuth
+import androidx.compose.runtime.DisposableEffect
 
 //US 01.06.02 View list of past reservations
 
@@ -50,12 +51,25 @@ fun MyPastReservationsScreen(navController: NavController) {
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        Reservation.fetchPastForUser(
-            uid,
-            { reservations = it; loaded = true },
-            { status = it },
+    DisposableEffect(uid) {
+        val listener = Reservation.observe(
+            field = "userId",
+            value = uid,
+            onResult = { all ->
+                reservations = all.filter {
+                    it.isHistory(System.currentTimeMillis())
+                }
+                loaded = true
+            },
+            onError = {
+                status = it
+                loaded = true
+            }
         )
+
+        onDispose {
+            listener.remove()
+        }
     }
 
     Column(
@@ -73,13 +87,13 @@ fun MyPastReservationsScreen(navController: NavController) {
         }
 
         Text(
-            text = "Past reservations",
+            text = "Reservation history",
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.primary
         )
 
         Text(
-            text = "View your previous campsite stays.",
+            text = "View previous stays, cancellations and rejected reservations.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -144,6 +158,18 @@ fun MyPastReservationsScreen(navController: NavController) {
                     Text(
                         "${formatUtcDate(reservation.startDateMillis)} - " +
                                 formatUtcDate(reservation.endDateMillis),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "${formatUtcDate(reservation.startDateMillis)} - " +
+                                formatUtcDate(reservation.endDateMillis),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Status: ${
+                            reservation.status.name.lowercase()
+                                .replaceFirstChar { it.uppercase() }
+                        }",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

@@ -6,8 +6,28 @@ import com.atomiccryptids.campsiteapp.User
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
-/*
-Admin is an instance of interface User. Will be completed in the second sprint
+/**
+ * Represents an administrator within the campsite reservation
+ * application and implements the User interface.
+ *
+ * Provides administrative functionality for browsing and removing
+ * camper, campsite owner and administrator profiles, managing
+ * campsite listings, and moderating ratings and reviews.
+ *
+ * Profile removal delegates associated record cleanup to
+ * ProfileRemovalRepository, including uploaded images, owned
+ * campsites, reservations, lottery associations and reviews.
+ *
+ * Administrators cannot remove their own administrator profile
+ * through the admin dashboard.
+ *
+ * Database operations are performed asynchronously using
+ * Firebase Firestore, with callbacks reporting successful
+ * operations or errors.
+ *
+ * @property uid The administrator's unique Firebase user identifier.
+ * @property username The administrator's registered username.
+ * @property role The user's assigned role, fixed to "admin".
  */
 class Admin(
     override val uid: String,
@@ -185,7 +205,8 @@ class Admin(
     }
 
     /**
-     * Removes a campsite from Firestore using its unique ID.
+     * Removes a campsite and its associated uploaded image
+     * from Firestore using an atomic batch.
      *
      * @param campsite The campsite to be removed.
      * @param onSuccess Callback invoked when deletion succeeds.
@@ -196,10 +217,25 @@ class Admin(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        FirebaseFirestore.getInstance()
-            .collection("campsites")
-            .document(campsite.id)
-            .delete()
+        val db = FirebaseFirestore.getInstance()
+        val batch = db.batch()
+
+        batch.delete(
+            db.collection("campsites")
+                .document(campsite.id)
+        )
+
+        // Remove the associated campsite image.
+        batch.delete(
+            db.collection("images")
+                .document(
+                    ImageRepository.getImageId(
+                        campsite.id, "campsite"
+                    )
+                )
+        )
+
+        batch.commit()
             .addOnSuccessListener {
                 onSuccess()
             }

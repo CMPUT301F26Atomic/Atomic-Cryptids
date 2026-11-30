@@ -211,6 +211,17 @@ class CampsiteOwner(
             .addOnFailureListener { error ->
                 onError("Could not find lottery: " + error.message)
             }
+
+    }
+    fun rejectReservation(
+        reservationId: String,
+        onResult: (String) -> Unit
+    ) {
+        ReservationRejectionRepository.reject(
+            ownerUid = uid,
+            reservationId = reservationId,
+            onResult = onResult
+        )
     }
 
     fun getLotteryEntrants(campsite: Campsite, onResult: (List<String>) -> Unit, onError: (String) -> Unit) {

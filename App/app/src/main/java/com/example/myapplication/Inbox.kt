@@ -31,6 +31,7 @@ import androidx.navigation.NavController
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
 import java.util.Date
+import androidx.compose.runtime.DisposableEffect
 
 @Composable
 fun Inbox(
@@ -45,16 +46,21 @@ fun Inbox(
 
     var error by remember { mutableStateOf("") }
 
-    LaunchedEffect(camper) {
-        MessageRepository.getUserMessages(
+    DisposableEffect(camper.uid) {
+        val stopListening = MessageRepository.observeUserMessages(
             userId = camper.uid,
             onResult = {
                 receivedMessages = it
+                error = ""
             },
             onError = {
                 error = it
             }
         )
+
+        onDispose {
+            stopListening()
+        }
     }
 
     val conversations = MessageUtils.groupConversations(

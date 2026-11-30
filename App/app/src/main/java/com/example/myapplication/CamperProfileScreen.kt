@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -47,6 +48,12 @@ fun CamperProfileScreen(
         Text(
             text = "View registered camper information.",
             style = MaterialTheme.typography.bodyMedium
+        )
+
+        ProfileImageView(
+            uid = camper.uid,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            size = 120.dp
         )
 
         Card(

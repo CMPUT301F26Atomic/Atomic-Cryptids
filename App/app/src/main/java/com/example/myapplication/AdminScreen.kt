@@ -129,6 +129,17 @@ fun AdminScreen(
             Text("Message logs")
         }
 
+        Button(
+            onClick = {
+                navController.navigate("adminimagegallery")
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("viewUploadedImages")
+        ) {
+            Text("Image gallery")
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -196,6 +207,11 @@ fun AdminScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ProfileImageView(
+                                uid = camper.uid,
+                                size = 48.dp
+                            )
+
                             OutlinedButton(
                                 onClick = {
                                     onSelectCamper(camper)
@@ -206,9 +222,10 @@ fun AdminScreen(
                                     .testTag("camper")
                             ) {
                                 Text(
-                                    camper.getName().ifBlank { "Unnamed camper" }
+                                    camper.getName().ifBlank { camper.username }
                                 )
                             }
+
 
                             TextButton(
                                 onClick = {
@@ -288,6 +305,11 @@ fun AdminScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+
+                            ProfileImageView(
+                                uid = owner.first,
+                                size = 48.dp
+                            )
                             Text(
                                 text = owner.second.ifBlank { "Owner ${owner.first.take(8)}" },
                                 style = MaterialTheme.typography.titleMedium,
@@ -300,6 +322,7 @@ fun AdminScreen(
                                 },
                                 enabled = !isDeleting
                             ) {
+
                                 Text(
                                     text = "Remove",
                                     color = MaterialTheme.colorScheme.error
@@ -372,6 +395,11 @@ fun AdminScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ProfileImageView(
+                                uid = administrator.first,
+                                size = 48.dp
+                            )
+
                             Text(
                                 text = administrator.second,
                                 style = MaterialTheme.typography.titleMedium,
