@@ -241,9 +241,9 @@ class CampsiteOwner(
      * @param type "entrants" or "waitlist" for noti logs
      * @param message the text the owner wants to send
      * @param onResult called with a message saying if it worked
+     * @param campsiteName the campsite the list belongs to
      */
-    fun sendNotification(receivers: List<String>, type: String, message: String, onResult: (String) -> Unit) {
-
+    fun sendNotification(receivers: List<String>, type: String, message: String, campsiteName: String, onResult: (String) -> Unit) {
         if (message.isBlank()) {
             onResult("Please write a message first")
             return
@@ -255,13 +255,14 @@ class CampsiteOwner(
         }
 
         for (camperUid in receivers) {
-            Notification.send(camperUid, uid, type, message)
+            Notification.send(camperUid, uid, type, message, campsiteName)
         }
 
         val sentData = hashMapOf(
             "senderId" to uid,
             "type" to type,
             "message" to message,
+            "campsiteName" to campsiteName,
             "sentAt" to System.currentTimeMillis()
         )
         FirebaseFirestore.getInstance().collection("sentNotifications")

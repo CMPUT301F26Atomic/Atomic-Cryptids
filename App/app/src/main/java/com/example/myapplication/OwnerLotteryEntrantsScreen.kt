@@ -128,7 +128,7 @@ fun OwnerLotteryEntrantsScreen(
 
                 Button(
                     onClick = {
-                        owner.sendNotification(entrants, "entrants", notificationMessage) {
+                        owner.sendNotification(entrants, "entrants", notificationMessage, campsite.getName()) {
                             sendStatus = it
                         }
                         notificationMessage = ""

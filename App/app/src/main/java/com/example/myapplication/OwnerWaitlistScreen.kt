@@ -128,7 +128,7 @@ fun OwnerWaitlistScreen(
 
                 Button(
                     onClick = {
-                        owner.sendNotification(waitlist, "waitlist", notificationMessage) {
+                        owner.sendNotification(waitlist, "waitlist", notificationMessage, campsite.getName()) {
                             sendStatus = it
                         }
                         notificationMessage = ""

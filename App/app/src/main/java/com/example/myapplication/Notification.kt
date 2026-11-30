@@ -8,13 +8,15 @@ import com.google.firebase.firestore.FirebaseFirestore
  * @param message the text the camper will see
  * @param type "win" or "lose"
  * @param sentAt the time it was sent in milliseconds
+ * @param campsiteName the campsite the owner sent it from
  */
 data class NotificationItem(
     val id: String,
     val camperId: String,
     val message: String,
     val type: String,
-    val sentAt: Long
+    val sentAt: Long,
+    val campsiteName: String
 )
 
 /**
@@ -29,8 +31,9 @@ object Notification {
      * @param senderId the uid of who sent it ("system" if the app sent it)
      * @param type type "win", "lose", "entrants" or "waitlist"
      * @param message the text the camper will see
+     * @param campsiteName the campsite it is about
      */
-    fun send(uid: String, senderId: String, type: String, message: String) {
+    fun send(uid: String, senderId: String, type: String, message: String, campsiteName: String = "") {
         val db = FirebaseFirestore.getInstance()
 
         db.collection("users").document(uid)
@@ -47,6 +50,7 @@ object Notification {
                     "senderId" to senderId,
                     "type" to type,
                     "message" to message,
+                    "campsiteName" to campsiteName,
                     "sentAt" to System.currentTimeMillis()
                 )
 
@@ -77,8 +81,9 @@ object Notification {
                     val message = doc.getString("message") ?: ""
                     val type = doc.getString("type") ?: ""
                     val sentAt = doc.getLong("sentAt") ?: 0L
+                    val campsiteName = doc.getString("campsiteName") ?: ""
 
-                    val notification = NotificationItem(id, camperId, message, type, sentAt)
+                    val notification = NotificationItem(id, camperId, message, type, sentAt, campsiteName)
                     notifications.add(notification)
                 }
 
@@ -110,7 +115,8 @@ object Notification {
                     val message = doc.getString("message") ?: ""
                     val type = doc.getString("type") ?: ""
                     val sentAt = doc.getLong("sentAt") ?: 0L
-                    sentNotifications.add(NotificationItem(doc.id, "", message, type, sentAt))
+                    val campsiteName = doc.getString("campsiteName") ?: ""
+                    sentNotifications.add(NotificationItem(doc.id, "", message, type, sentAt, campsiteName))
                 }
 
                 onResult(sentNotifications.sortedByDescending { notification -> notification.sentAt })
